@@ -1,0 +1,19 @@
+# Virtual Environment
+venv/
+env/
+ENV/
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Data & Logs
+app.log
+email_log.txt
+debug_log.txt
+
+# OS / Editor Files
+.DS_Store
+.vscode/
+.idea/

@@ -1,0 +1,122 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card border-primary mb-3">
+            <div class="card-header bg-primary text-white">
+                <h2 class="mb-0">Prediction Result</h2>
+            </div>
+            <div class="card-body">
+                <h3 class="card-title text-danger">Possible Disease: {{ disease }}</h3>
+
+                <span class="badge bg-warning text-dark mb-3">Pending Doctor Review</span>
+
+                <p class="card-text"><strong>Description:</strong> {{ description }}</p>
+                <hr>
+
+                {% if warnings %}
+                <div class="alert alert-danger">
+                    <h5>⚠️ Important Warnings</h5>
+                    <ul>
+                        {% for warning in warnings %}
+                        <li>{{ warning }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+                {% endif %}
+
+                <h4 class="mt-4">💊 Recommended Medicines</h4>
+                {% if meds %}
+                <div class="list-group">
+                    {% for med in meds %}
+                    <div
+                        class="list-group-item list-group-item-action {{ 'list-group-item-danger' if not med.is_safe else ('list-group-item-warning' if med.high_risk else '') }}">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h5 class="mb-1">{{ med.name }} {{ '⚠️' if med.high_risk else '' }}</h5>
+                            <small class="text-muted">Min Age: {{ 'N/A' if med.min_age == 0 else med.min_age }}</small>
+                        </div>
+                        <p class="mb-1">
+                            <strong>Dosage:</strong> {{ med.dosage }}
+                            <a href="/pharmacies?medicine={{ med.name }}" class="btn btn-sm btn-outline-primary ms-2"
+                                target="_blank">
+                                📍 Check Stock
+                            </a>
+                        </p>
+
+                        <div class="mb-2">
+                            <strong>Recovery Chance:</strong>
+                            <div class="progress" style="height: 25px;">
+                                <div class="progress-bar progress-bar-striped progress-bar-animated bg-{{ 'success' if med.effectiveness >= 80 else ('warning' if med.effectiveness >= 50 else 'danger') }}"
+                                    role="progressbar" style="width: {{ med.effectiveness }}%;"
+                                    aria-valuenow="{{ med.effectiveness }}" aria-valuemin="0" aria-valuemax="100">
+                                    {{ med.effectiveness }}%
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-2">
+                            <strong>Side-Effect Risk:</strong>
+                            <span
+                                class="badge rounded-pill bg-{{ 'success' if med.aggregate_risk == 'Low' else ('warning' if med.aggregate_risk == 'Medium' else 'danger') }}">
+                                {{ med.aggregate_risk }}
+                            </span>
+                        </div>
+
+                        <p class="mb-1">
+                            <a href="/feedback?med={{ med.name }}&disease=Predicted Disease"
+                                class="btn btn-sm btn-outline-info">Give Feedback</a>
+                        </p>
+
+                        {% if med.side_effects %}
+                        <div class="mt-2">
+                            <small><strong>Possible Side Effects:</strong></small>
+                            <ul class="mb-1 ps-3">
+                                {% for se in med.side_effects %}
+                                <li>
+                                    <span
+                                        class="{{ 'text-danger fw-bold' if 'High' in se.risk or se.warning else '' }}">
+                                        {{ se.effect }} - {{ se.risk }} {{ se.warning }}
+                                    </span>
+                                </li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        {% endif %}
+
+                        {% if med.contraindications %}
+                        <small class="text-danger">Contraindications: {{ med.contraindications }}</small>
+                        {% endif %}
+                        {% if not med.is_safe %}
+                        <br><strong class="text-danger">NOT SAFE FOR PATIENT</strong>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-muted">No specific medicines found.</p>
+                {% endif %}
+
+                <h4 class="text-warning">Precautions:</h4>
+                {% if precautions %}
+                <ul class="list-group mb-3">
+                    {% for prec in precautions %}
+                    {% if prec %}
+                    <li class="list-group-item list-group-item-warning">{{ prec }}</li>
+                    {% endif %}
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted">No specific precautions available.</p>
+                {% endif %}
+
+                <div class="alert alert-info mt-4">
+                    <strong>Note:</strong> Consult a doctor if symptoms persist.
+                </div>
+
+                <a href="/" class="btn btn-secondary mt-2">Check Another</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

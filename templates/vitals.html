@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Health Vitals Dashboard</h2>
+        <!-- Button trigger modal -->
+        <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#syncModal">
+            📲 Simulate Sync Device
+        </button>
+    </div>
+
+    <!-- Stats Cards -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card text-center shadow-sm border-danger">
+                <div class="card-body">
+                    <h5 class="card-title text-danger">❤️ Heart Rate</h5>
+                    <h2 class="display-4">{{ latest['heart_rate'] if latest else '--' }} <small
+                            class="text-muted fs-6">bpm</small></h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-center shadow-sm border-info">
+                <div class="card-body">
+                    <h5 class="card-title text-info">🩺 Blood Pressure</h5>
+                    <h2 class="display-4">{{ latest['bp_systolic'] if latest else '--' }}/{{ latest['bp_diastolic'] if
+                        latest else '--' }} <small class="text-muted fs-6">mmHg</small></h2>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card text-center shadow-sm border-warning">
+                <div class="card-body">
+                    <h5 class="card-title text-warning">🍬 Blood Sugar</h5>
+                    <h2 class="display-4">{{ latest['sugar_level'] if latest else '--' }} <small
+                            class="text-muted fs-6">mg/dL</small></h2>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- History Table -->
+    {% if readings %}
+    <div class="card shadow-sm">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">Recent Readings</h5>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0">
+                <thead>
+                    <tr>
+                        <th>Date & Time</th>
+                        <th>Heart Rate (bpm)</th>
+                        <th>Blood Pressure (mmHg)</th>
+                        <th>Sugar Level (mg/dL)</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in readings %}
+                    <tr>
+                        <td>{{ r['timestamp'] }}</td>
+                        <td>{{ r['heart_rate'] }}</td>
+                        <td>{{ r['bp_systolic'] }}/{{ r['bp_diastolic'] }}</td>
+                        <td>{{ r['sugar_level'] }}</td>
+                        <td>
+                            {% if r['heart_rate'] > 100 or r['bp_systolic'] > 140 %}
+                            <span class="badge bg-danger">Alert</span>
+                            {% else %}
+                            <span class="badge bg-success">Normal</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="alert alert-info text-center">
+        No wearable data found. Click "Simulate Sync Device" to add data.
+    </div>
+    {% endif %}
+</div>
+
+<!-- Sync Modal -->
+<div class="modal fade" id="syncModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Simulate Wearable Sync</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="/vitals/add" method="POST">
+                <div class="modal-body">
+                    <p class="text-muted">Enter values as if they came from a smartwatch.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Heart Rate (bpm)</label>
+                        <input type="number" name="heart_rate" class="form-control" value="72" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Blood Pressure (Systolic / Diastolic)</label>
+                        <div class="input-group">
+                            <input type="number" name="bp_systolic" class="form-control" placeholder="120" value="120"
+                                required>
+                            <span class="input-group-text">/</span>
+                            <input type="number" name="bp_diastolic" class="form-control" placeholder="80" value="80"
+                                required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Blood Sugar (mg/dL)</label>
+                        <input type="number" name="sugar_level" class="form-control" value="95" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary">Sync Data</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

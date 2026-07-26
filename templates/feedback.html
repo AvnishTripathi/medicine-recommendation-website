@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card border-info mb-3">
+            <div class="card-header bg-info text-white">
+                <h2 class="mb-0">Medicine Feedback</h2>
+            </div>
+            <div class="card-body">
+                <p>Help us improve our AI usefulness by providing feedback on your prescribed medicine.</p>
+
+                <form method="POST" action="/feedback">
+                    <div class="mb-3">
+                        <label for="disease_name" class="form-label">Disease Treated</label>
+                        <input type="text" class="form-control" id="disease_name" name="disease_name"
+                            value="{{ disease if disease else '' }}" readonly>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="medicine_name" class="form-label">Medicine Taken</label>
+                        <select class="form-select" id="medicine_name" name="medicine_name" required>
+                            <option value="" selected disabled>Select medicine...</option>
+                            {% for med in medicines %}
+                            <option value="{{ med }}" {{ 'selected' if preselected_med==med else '' }}>{{ med }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Did it work?</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="worked" id="worked_yes" value="Yes"
+                                required>
+                            <label class="form-check-label" for="worked_yes">Yes, I feel better</label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="worked" id="worked_no" value="No">
+                            <label class="form-check-label" for="worked_no">No, no improvement</label>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="rating" class="form-label">Rating (1-5 Stars)</label>
+                        <select class="form-select" id="rating" name="rating" required>
+                            <option value="5">⭐⭐⭐⭐⭐ (Excellent)</option>
+                            <option value="4">⭐⭐⭐⭐ (Good)</option>
+                            <option value="3">⭐⭐⭐ (Average)</option>
+                            <option value="2">⭐⭐ (Poor)</option>
+                            <option value="1">⭐ (Ineffective)</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="side_effects" class="form-label">Did you experience any side effects?</label>
+                        <textarea class="form-control" id="side_effects" name="side_effects" rows="3"
+                            placeholder="Describe any side effects..."></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary w-100">Submit Feedback</button>
+                    <a href="/" class="btn btn-link w-100 mt-2">Skip / Back to Home</a>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

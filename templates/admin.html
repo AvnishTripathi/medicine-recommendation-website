@@ -1,0 +1,134 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <ul class="nav nav-tabs" id="adminTab" role="tablist">
+        <li class="nav-item">
+            <button class="nav-link active" id="consultations-tab" data-bs-toggle="tab" data-bs-target="#consultations"
+                type="button">Consultations</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" id="diseases-tab" data-bs-toggle="tab" data-bs-target="#diseases"
+                type="button">Diseases</button>
+        </li>
+        <li class="nav-item">
+            <button class="nav-link" id="patients-tab" data-bs-toggle="tab" data-bs-target="#patients"
+                type="button">Patients</button>
+        </li>
+    </ul>
+
+    <form action="/admin/retrain_model" method="POST" class="d-inline">
+        <button type="submit" class="btn btn-warning"
+            onclick="return confirm('Are you sure? This will take a few seconds.');">
+            <i class="bi bi-arrow-repeat"></i> Retrain AI Models
+        </button>
+    </form>
+</div>
+
+<div class="tab-content" id="adminTabContent">
+    <!-- Consultations Tab -->
+    <div class="tab-pane fade show active" id="consultations">
+        <h3>Recent AI Consultations</h3>
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Patient ID</th>
+                    <th>Predicted Disease</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for c in consultations %}
+                <tr>
+                    <td>{{ c['id'] }}</td>
+                    <td>{{ c['patient_id'] }}</td>
+                    <td>{{ c['predicted_disease'] }}</td>
+                    <td>
+                        <span
+                            class="badge bg-{{ 'success' if c['status'] == 'Validated' else ('warning' if c['status'] == 'Overridden' else 'secondary') }}">
+                            {{ c['status'] }}
+                        </span>
+                    </td>
+                    <td><a href="/admin/consultation/{{ c['id'] }}" class="btn btn-sm btn-primary">Review</a></td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Diseases Tab -->
+    <div class="tab-pane fade" id="diseases">
+        <div class="card p-4 mb-4">
+            <h4>Add New Disease Info</h4>
+            <form action="/add_disease" method="POST">
+                <div class="mb-3">
+                    <label class="form-label">Disease Name</label>
+                    <input type="text" name="name" class="form-control" required>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Description</label>
+                    <textarea name="description" class="form-control" required></textarea>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Medicines (comma separated)</label>
+                    <input type="text" name="medicines" class="form-control" placeholder="Med1, Med2">
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Precautions (comma separated, max 4)</label>
+                    <input type="text" name="precautions" class="form-control" placeholder="Rest, Drink Water...">
+                </div>
+                <button type="submit" class="btn btn-success">Add Record</button>
+            </form>
+        </div>
+
+        <h3>Existing Diseases</h3>
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Description</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for d in diseases %}
+                <tr>
+                    <td>{{ d['id'] }}</td>
+                    <td>{{ d['name'] }}</td>
+                    <td>{{ d['description'][:50] }}...</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Patients Tab -->
+    <div class="tab-pane fade" id="patients">
+        <h3>Registered Patients</h3>
+        <table class="table table-striped">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Name</th>
+                    <th>Age</th>
+                    <th>Disease</th>
+                    <th>Date</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for p in patients %}
+                <tr>
+                    <td>{{ p['id'] }}</td>
+                    <td>{{ p['name'] }}</td>
+                    <td>{{ p['age'] }}</td>
+                    <td>{{ p['disease'] }}</td>
+                    <td>{{ p['timestamp'] }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}

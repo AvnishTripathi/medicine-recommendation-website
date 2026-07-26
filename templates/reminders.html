@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container mt-5">
+    <h2>⏰ Medicine Reminders</h2>
+    <p class="text-muted">Set notifications for your medicines.</p>
+
+    <div class="row">
+        <!-- Add Reminder Form -->
+        <div class="col-md-5">
+            <div class="card p-4 shadow-sm">
+                <h4>Add New Reminder</h4>
+                <form action="/reminders/add" method="POST">
+                    <div class="mb-3">
+                        <label for="medicine_name" class="form-label">Medicine Name</label>
+                        <select class="form-select select2" id="medicine_name" name="medicine_name" required>
+                            <option value="" selected disabled>Select medicine...</option>
+                            {% for med in medicines %}
+                            <option value="{{ med }}">{{ med }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label for="reminder_time" class="form-label">Time</label>
+                        <input type="time" class="form-control" id="reminder_time" name="reminder_time" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Notification Method</label>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="method" id="method1" value="Notification"
+                                checked>
+                            <label class="form-check-label" for="method1">
+                                Browser Notification
+                            </label>
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="radio" name="method" id="method2" value="Email">
+                            <label class="form-check-label" for="method2">
+                                Email (Simulated)
+                            </label>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Set Reminder</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Reminders List -->
+        <div class="col-md-7">
+            <div class="card p-4 shadow-sm">
+                <h4>Your Reminders</h4>
+                {% if reminders %}
+                <ul class="list-group list-group-flush">
+                    {% for reminder in reminders %}
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        <div>
+                            <strong>{{ reminder.medicine_name }}</strong>
+                            <br>
+                            <span class="text-primary small">🕒 {{ reminder.reminder_time }}</span>
+                            <span class="badge bg-secondary ms-2">{{ reminder.method }}</span>
+                        </div>
+                        <form action="/reminders/delete/{{ reminder.id }}" method="POST" style="display:inline;">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">🗑️</button>
+                        </form>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted mt-3">No reminders set yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    $(document).ready(function () {
+        $('.select2').select2({
+            theme: "bootstrap-5",
+            placeholder: "Select medicine",
+            allowClear: true
+        });
+    });
+</script>
+{% endblock %}

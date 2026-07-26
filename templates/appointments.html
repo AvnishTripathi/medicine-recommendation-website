@@ -1,0 +1,84 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2>Telemedicine Appointments</h2>
+        {% if role != 'doctor' and role != 'admin' %}
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#bookModal">
+            📅 Book Consultation
+        </button>
+        {% endif %}
+    </div>
+
+    {% if appointments %}
+    <div class="row">
+        {% for app in appointments %}
+        <div class="col-md-6 mb-3">
+            <div class="card shadow-sm border-0">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between">
+                        <div>
+                            <h5 class="card-title">{{ app['doctor_name'] }}</h5>
+                            <h6 class="card-subtitle mb-2 text-muted">
+                                {{ app['appointment_time'].replace('T', ' ') }}
+                            </h6>
+                            <p class="card-text">
+                                <span class="badge bg-info text-dark">Status: {{ app['status'] }}</span>
+                            </p>
+                        </div>
+                        <div class="text-end">
+                            <a href="{{ app['meeting_link'] }}" target="_blank" class="btn btn-success btn-lg">
+                                📹 Join Video Call
+                            </a>
+                            <div class="mt-2">
+                                <small class="text-muted">Powered by Jitsi Meet</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="alert alert-info text-center">
+        No scheduled appointments.
+        {% if role != 'doctor' and role != 'admin' %}
+        <br>Click "Book Consultation" to schedule one.
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- Booking Modal -->
+<div class="modal fade" id="bookModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Book Consultation</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form action="/appointments/book" method="POST">
+                <div class="modal-body">
+                    <p class="text-muted">Select a suitable time for your video consultation.</p>
+                    <div class="mb-3">
+                        <label class="form-label">Doctor</label>
+                        <select name="doctor" class="form-select" disabled>
+                            <option selected>Dr. Amit Sharma (General Physician)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Date & Time</label>
+                        <input type="datetime-local" name="appointment_time" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="submit" class="btn btn-primary">Confirm Booking</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

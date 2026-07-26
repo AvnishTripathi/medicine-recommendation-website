@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header bg-primary text-white">
+                <h4>Create Patient Medical Profile</h4>
+            </div>
+            <div class="card-body">
+                <form action="/profile" method="POST">
+                    <div class="mb-3">
+                        <label for="age" class="form-label">Age</label>
+                        <input type="number" class="form-control" id="age" name="age" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="gender" class="form-label">Gender</label>
+                        <select class="form-select" id="gender" name="gender" required>
+                            <option value="">Select Gender</option>
+                            <option value="Male">Male</option>
+                            <option value="Female">Female</option>
+                            <option value="Other">Other</option>
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="weight" class="form-label">Weight (kg)</label>
+                        <input type="number" step="0.1" class="form-control" id="weight" name="weight" required>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="existing_diseases" class="form-label">Existing Diseases</label>
+                        <textarea class="form-control" id="existing_diseases" name="existing_diseases" rows="2"
+                            placeholder="e.g. Diabetes, Hypertension"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="allergies" class="form-label">Allergies</label>
+                        <textarea class="form-control" id="allergies" name="allergies" rows="2"
+                            placeholder="e.g. Peanuts, Penicillin"></textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="past_medicines" class="form-label">Past Medicines</label>
+                        <textarea class="form-control" id="past_medicines" name="past_medicines" rows="2"
+                            placeholder="List any medicines taken previously"></textarea>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-primary">Save Profile</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

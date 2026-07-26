@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Medicine Recommendation System</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css" />
+  <style>
+    body {
+      background-color: #f8f9fa;
+    }
+
+    .navbar {
+      background-color: #0d6efd;
+    }
+
+    .navbar-brand,
+    .nav-link {
+      color: white !important;
+    }
+
+    .card {
+      border: none;
+      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+      transition: 0.3s;
+    }
+
+    .card:hover {
+      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+    }
+
+    .footer {
+      background-color: #343a40;
+      color: white;
+      padding: 20px 0;
+      margin-top: 50px;
+    }
+  </style>
+</head>
+
+<body>
+  <nav class="navbar navbar-expand-lg">
+    <div class="container">
+      <a class="navbar-brand d-flex align-items-center" href="/">
+        <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="Logo"
+          style="height: 40px; margin-right: 10px; border-radius: 5px;">
+        MedAI Recommender
+      </a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="navbarNav">
+        <ul class="navbar-nav ms-auto">
+          <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
+          <li class="nav-item"><a class="nav-link" href="/profile">Create Profile</a></li>
+          <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
+          <li class="nav-item dropdown">
+            <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown">
+              Patient Services
+            </a>
+            <ul class="dropdown-menu">
+              <li><a class="dropdown-item" href="/my_consultations">My Consultations</a></li>
+              <li><a class="dropdown-item" href="/reminders">Medicine Reminders</a></li>
+              <li><a class="dropdown-item" href="/vitals">Health Vitals</a></li>
+              <li><a class="dropdown-item" href="/appointments">Telemedicine</a></li>
+              <li><a class="dropdown-item" href="/pharmacies">Pharmacy Finder</a></li>
+            </ul>
+          </li>
+          {% if session.get('admin_logged_in') %}
+          <li class="nav-item"><a class="nav-link" href="/logout">Logout</a></li>
+          {% endif %}
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container mt-4">
+    {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    {% for category, message in messages %}
+    <div class="alert alert-{{ category }} alert-dismissible fade show" role="alert">
+      {{ message }}
+      <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+    {% endwith %}
+
+    {% block content %}{% endblock %}
+  </div>
+
+  <footer class="footer text-center">
+    <div class="container">
+      <p>&copy; 2026 MedAI Recommender. All rights reserved.</p>
+      <p class="small text-warning">Disclaimer: This system is for educational purposes only. Always consult a doctor.
+      </p>
+    </div>
+  </footer>
+
+  <!-- Chatbot Button -->
+  <button class="btn btn-primary rounded-circle" id="chat-btn"
+    style="position: fixed; bottom: 20px; right: 20px; width: 60px; height: 60px; font-size: 24px;">
+    💬
+  </button>
+
+  <!-- Chat Window -->
+  <div class="card" id="chat-window"
+    style="display: none; position: fixed; bottom: 90px; right: 20px; width: 350px; height: 600px; z-index: 1000;">
+    <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
+      <span>MedBot AI</span>
+      <button type="button" class="btn-close btn-close-white" id="close-chat"></button>
+    </div>
+
+    <!-- Camera Feed -->
+    <div class="bg-black text-center" style="height: 150px; background: #000;">
+      <video id="camera-feed" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+    </div>
+
+    <div class="card-body overflow-auto" id="chat-body" style="height: 330px;">
+      <div class="d-flex flex-row justify-content-start mb-4">
+        <div class="p-3 ms-3" style="border-radius: 15px; background-color: rgba(57, 192, 237,.2);">
+          <p class="small mb-0">Hello! I am your AI assistant. Can I register you? (Say 'Yes' or 'No')</p>
+        </div>
+      </div>
+    </div>
+    <div class="card-footer text-muted d-flex justify-content-start align-items-center p-3">
+      <button class="btn btn-outline-secondary rounded-circle" id="mic-btn" style="width: 40px; height: 40px;">
+        🎤
+      </button>
+      <input type="text" class="form-control form-control-lg ms-2" id="chat-input" placeholder="Type or speak...">
+      <button class="btn btn-primary ms-2" id="send-btn">➤</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
+  {% block scripts %}{% endblock %}
+
+  <script>
+    $(document).ready(function () {
+      // Check for notifications permission
+      if ("Notification" in window) {
+        if (Notification.permission !== "granted" && Notification.permission !== "denied") {
+          Notification.requestPermission();
+        }
+      }
+
+      // Check Reminders Polling
+      // Check Reminders Polling
+      setInterval(function () {
+        fetch('/api/check_reminders')
+          .then(r => r.json())
+          .then(data => {
+            if (data.status === 'success' && data.notifications.length > 0) {
+              data.notifications.forEach(n => {
+                // Browser Notification
+                if (Notification.permission === "granted") {
+                  new Notification("Medicine Reminder", { body: n.message });
+                } else {
+                  // Fallback visual
+                  // alert(n.message); // Commented out to prevent blocking execution of sound
+                }
+                console.log("Reminder triggered:", n);
+
+                // --- AUDIO & TTS LOGIC ---
+                try {
+                  // 1. Simple Beep (Sine wave generated via Web Audio API)
+                  const AudioContext = window.AudioContext || window.webkitAudioContext;
+                  if (AudioContext) {
+                    const ctx = new AudioContext();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(880, ctx.currentTime); // High pitch beep
+
+                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime + 1);
+
+                    osc.start();
+                    osc.stop(ctx.currentTime + 1);
+                  }
+
+                  // 2. Text-to-Speech Announcement
+                  if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel(); // Clear queue
+                    const utterance = new SpeechSynthesisUtterance("Attention please. " + n.message);
+                    utterance.rate = 0.9;
+                    utterance.pitch = 1.1;
+                    window.speechSynthesis.speak(utterance);
+                  }
+                } catch (e) {
+                  console.error("Audio/TTS error:", e);
+                }
+                // --- END AUDIO LOGIC ---
+              });
+            }
+          })
+          .catch(e => console.log(e));
+      }, 60000); // Every 60 seconds
+
+      // Camera Logic
+      let stream = null;
+
+      async function startCamera() {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const video = document.getElementById('camera-feed');
+          video.srcObject = stream;
+        } catch (err) {
+          console.error("Error accessing camera: ", err);
+          appendMessage("Could not access camera. Please allow permissions.", 'bot');
+        }
+      }
+
+      function stopCamera() {
+        if (stream) {
+          stream.getTracks().forEach(track => track.stop());
+        }
+      }
+
+      // Toggle Chat
+      $('#chat-btn, #close-chat').click(function () {
+        let isVisible = $('#chat-window').is(':visible');
+        if (isVisible) {
+          $('#chat-window').hide();
+          stopCamera();
+        } else {
+          $('#chat-window').show();
+          startCamera();
+        }
+      });
+
+      // TTS Logic
+      function speakText(text) {
+        if ('speechSynthesis' in window) {
+          let cleanText = text.replace(/<[^>]*>?/gm, '');
+          let utterance = new SpeechSynthesisUtterance(cleanText);
+          window.speechSynthesis.speak(utterance);
+        }
+      }
+
+      // Append Message
+      function appendMessage(text, sender) {
+        let align = sender === 'user' ? 'end' : 'start';
+        let color = sender === 'user' ? '#fbfbfb' : 'rgba(57, 192, 237,.2)';
+        let border = sender === 'user' ? 'border: 1px solid lightgrey;' : '';
+
+        let html = `
+                    <div class="d-flex flex-row justify-content-${align} mb-4">
+                        <div class="p-3 me-3" style="border-radius: 15px; background-color: ${color}; ${border}">
+                            <p class="small mb-0">${text}</p>
+                        </div>
+                    </div>
+                `;
+        $('#chat-body').append(html);
+        $('#chat-body').scrollTop($('#chat-body')[0].scrollHeight);
+
+        if (sender === 'bot') {
+          speakText(text);
+        }
+      }
+
+      // Send Message
+      function sendMessage() {
+        let msg = $('#chat-input').val();
+        if (!msg) return;
+
+        console.log("Sending message:", msg);
+        appendMessage(msg, 'user');
+        $('#chat-input').val('');
+
+        // Call API
+        fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg })
+        })
+          .then(r => r.json())
+          .then(data => {
+            console.log("Response:", data);
+            appendMessage(data.response, 'bot');
+          })
+          .catch(e => {
+            console.error("Error:", e);
+            appendMessage("Error connecting to server.", 'bot');
+          });
+      }
+
+      $('#send-btn').click(sendMessage);
+      $('#chat-input').keypress(function (e) {
+        if (e.which == 13) sendMessage();
+      });
+
+      // Speech Recognition
+      if ('webkitSpeechRecognition' in window) {
+        const recognition = new webkitSpeechRecognition();
+        recognition.continuous = false;
+        recognition.lang = 'en-US';
+
+        recognition.onstart = function () {
+          $('#mic-btn').addClass('btn-danger').removeClass('btn-outline-secondary');
+        };
+
+        recognition.onend = function () {
+          $('#mic-btn').removeClass('btn-danger').addClass('btn-outline-secondary');
+        };
+
+        recognition.onresult = function (event) {
+          const transcript = event.results[0][0].transcript;
+          $('#chat-input').val(transcript);
+          sendMessage();
+        };
+
+        $('#mic-btn').click(function () {
+          try {
+            recognition.start();
+          } catch (e) {
+            console.log("Recognition already started");
+          }
+        });
+      } else {
+        $('#mic-btn').hide();
+        console.log("Web Speech API not supported");
+      }
+    });
+  </script>
+</body>
+
+</html>
