@@ -407,6 +407,82 @@ def buy_medicine():
     return render_template('buy_medicine.html', catalog=catalog, orders=orders, preselected_med=preselected_med)
 
 
+@app.route('/buy_medicine/edit/<int:id>', methods=['POST'])
+def edit_medicine_order(id):
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+    order = conn.execute('SELECT * FROM medicine_orders WHERE id = ?', (id,)).fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('buy_medicine'))
+
+    user_id = session.get('user_id', 0)
+    is_staff = session.get('role') in ('admin', 'doctor')
+    if not is_staff and order['user_id'] not in (0, user_id):
+        conn.close()
+        abort(403)
+
+    buyer_name = request.form.get('buyer_name', '').strip() or order['buyer_name']
+    phone = request.form.get('phone', '').strip()
+    state = request.form.get('state', '').strip() or order['state']
+    address = request.form.get('address', '').strip() or order['address']
+
+    if order['status'] == 'Awaiting Payment':
+        try:
+            quantity = max(1, min(20, int(request.form.get('quantity', order['quantity']))))
+        except (ValueError, TypeError):
+            quantity = order['quantity']
+        total_amount = float(order['unit_price']) * quantity
+        conn.execute(
+            '''UPDATE medicine_orders
+               SET buyer_name=?, phone=?, state=?, address=?, quantity=?, total_amount=?
+               WHERE id=?''',
+            (buyer_name, phone, state, address, quantity, total_amount, id)
+        )
+        conn.execute(
+            'UPDATE payments SET amount=?, payer_name=? WHERE transaction_id=?',
+            (total_amount, buyer_name, order['transaction_id'])
+        )
+    else:
+        conn.execute(
+            '''UPDATE medicine_orders
+               SET buyer_name=?, phone=?, state=?, address=?
+               WHERE id=?''',
+            (buyer_name, phone, state, address, id)
+        )
+
+    conn.commit()
+    conn.close()
+    flash('Medicine order updated successfully!', 'success')
+    return redirect(url_for('buy_medicine'))
+
+
+@app.route('/buy_medicine/delete/<int:id>', methods=['POST'])
+def delete_medicine_order(id):
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+    order = conn.execute('SELECT * FROM medicine_orders WHERE id = ?', (id,)).fetchone()
+    if not order:
+        conn.close()
+        flash('Order not found.', 'danger')
+        return redirect(url_for('buy_medicine'))
+
+    user_id = session.get('user_id', 0)
+    is_staff = session.get('role') in ('admin', 'doctor')
+    if not is_staff and order['user_id'] not in (0, user_id):
+        conn.close()
+        abort(403)
+
+    if order['status'] == 'Awaiting Payment' and order['transaction_id']:
+        conn.execute("DELETE FROM payments WHERE transaction_id = ? AND status = 'Pending'", (order['transaction_id'],))
+    conn.execute('DELETE FROM medicine_orders WHERE id = ?', (id,))
+    conn.commit()
+    conn.close()
+    flash('Medicine order removed.', 'info')
+    return redirect(url_for('buy_medicine'))
+
+
 def evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='moderate'):
     """Evaluate safety, side effects, effectiveness, and drug interactions for candidate medicines."""
     final_meds = []
