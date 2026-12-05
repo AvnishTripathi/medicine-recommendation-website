@@ -1,16 +1,24 @@
-from flask import Flask, request, render_template, redirect, url_for, flash, session, abort
-from utils import cipher_suite
+import json
+import logging
+import os
 import pickle
+import random
+import re
+import sqlite3
+import time
+from datetime import datetime
+from functools import wraps
+from urllib.parse import quote
+
 import numpy as np
 import pandas as pd
-import sqlite3
-import os
 from deep_translator import GoogleTranslator
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.preprocessing import LabelEncoder
-import logging
-from werkzeug.security import generate_password_hash, check_password_hash
-from functools import wraps
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from utils import cipher_suite
 
 # Configure logging
 logging.basicConfig(filename='app.log', level=logging.INFO,
@@ -28,6 +36,7 @@ def add_security_headers(response):
     response.headers.setdefault('X-Content-Type-Options', 'nosniff')
     response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
     response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    response.headers.setdefault('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=(self)')
     return response
 
 
@@ -82,6 +91,23 @@ def get_db_connection():
     conn = sqlite3.connect(db_path, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+def ensure_indexes(conn):
+    """Create database indexes on high-frequency lookup columns for O(log N) queries."""
+    index_statements = [
+        "CREATE INDEX IF NOT EXISTS idx_medicines_disease ON medicines(disease_id)",
+        "CREATE INDEX IF NOT EXISTS idx_precautions_disease ON precautions(disease_id)",
+        "CREATE INDEX IF NOT EXISTS idx_consultations_patient ON consultations(patient_id)",
+        "CREATE INDEX IF NOT EXISTS idx_reminders_patient_time ON reminders(patient_id, reminder_time)",
+        "CREATE INDEX IF NOT EXISTS idx_vitals_patient ON patient_vitals(patient_id)",
+        "CREATE INDEX IF NOT EXISTS idx_appointments_patient ON appointments(patient_id)",
+        "CREATE INDEX IF NOT EXISTS idx_pharmacy_stock_med ON pharmacy_stock(medicine_name)",
+        "CREATE INDEX IF NOT EXISTS idx_payments_txn ON payments(transaction_id)",
+    ]
+    for stmt in index_statements:
+        conn.execute(stmt)
+    conn.commit()
 
 def get_jan_aushadhi_info(med_name):
     """Return low-cost Jan Aushadhi generic equivalent and estimated savings."""
@@ -525,6 +551,12 @@ def evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='m
         except Exception:
             return 0
 
+    # Batch-fetch all side effects once to eliminate N+1 queries
+    se_map = {}
+    for se_row in conn.execute('SELECT medicine_name, side_effect, risk_level FROM side_effects').fetchall():
+        key = (se_row['medicine_name'] or '').strip().lower()
+        se_map.setdefault(key, []).append(se_row)
+
     for row in meds_rows:
         row_dict = dict(row)
         med_name = row_dict['name']
@@ -560,11 +592,8 @@ def evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='m
                 reason = f"Allergic to {med_name}"
                 warnings.append(f"WARNING: Patient is allergic to {med_name}")
 
-        # Fetch Side Effects & compute risk
-        side_effects_rows = conn.execute(
-            'SELECT side_effect, risk_level FROM side_effects WHERE medicine_name LIKE ?',
-            (med_name.strip(),)
-        ).fetchall()
+        # Lookup Side Effects from batch map
+        side_effects_rows = se_map.get(med_name.strip().lower(), [])
 
         med_side_effects = []
         high_risk_found = False
@@ -645,20 +674,22 @@ def evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='m
             'visual_schedule': visual_schedule
         })
 
-    # Check for Medicine Interactions
+    # Check for Medicine Interactions using O(1) dictionary lookup
     if len(final_meds) > 1:
-        interaction_rows = conn.execute('SELECT medicine_1, medicine_2, risk_level FROM medicine_interactions').fetchall()
+        interaction_map = {}
+        for row in conn.execute('SELECT medicine_1, medicine_2, risk_level FROM medicine_interactions').fetchall():
+            k1 = row['medicine_1'].strip().lower()
+            k2 = row['medicine_2'].strip().lower()
+            interaction_map[(k1, k2)] = row['risk_level']
+            interaction_map[(k2, k1)] = row['risk_level']
+
         for i in range(len(final_meds)):
             for j in range(i + 1, len(final_meds)):
                 m1_clean = final_meds[i]['name'].strip()
                 m2_clean = final_meds[j]['name'].strip()
-                for row in interaction_rows:
-                    db_m1 = row['medicine_1'].strip()
-                    db_m2 = row['medicine_2'].strip()
-                    risk = row['risk_level']
-                    if (m1_clean.lower() == db_m1.lower() and m2_clean.lower() == db_m2.lower()) or \
-                       (m1_clean.lower() == db_m2.lower() and m2_clean.lower() == db_m1.lower()):
-                        warnings.append(f"⚠️ Interaction Warning: {m1_clean} + {m2_clean} -> {risk}")
+                risk = interaction_map.get((m1_clean.lower(), m2_clean.lower()))
+                if risk:
+                    warnings.append(f"⚠️ Interaction Warning: {m1_clean} + {m2_clean} -> {risk}")
 
     return final_meds, warnings
 
@@ -709,6 +740,20 @@ def predict():
     input_df = pd.DataFrame([input_vector], columns=symptoms_list)
     prediction = model.predict(input_df)[0]
 
+    # Compute AI confidence and top-3 differential diagnoses
+    confidence = 90
+    top_predictions = []
+    if hasattr(model, 'predict_proba'):
+        try:
+            probs = model.predict_proba(input_df)[0]
+            classes = model.classes_
+            ranked = sorted(zip(classes, probs), key=lambda x: x[1], reverse=True)[:3]
+            top_predictions = [{'disease': d, 'prob': round(float(p) * 100, 1)} for d, p in ranked if p > 0]
+            if top_predictions:
+                confidence = top_predictions[0]['prob']
+        except Exception as e:
+            logging.warning(f"predict_proba fallback: {e}")
+
     patient_id = session.get('patient_id')
     logging.info(f"Predict Route: Retrieved patient_id from session: {patient_id}")
 
@@ -753,10 +798,28 @@ def predict():
             logging.error(f"Predict Route: Error saving consultation: {e}")
 
         conn.close()
-        return render_template('result.html', disease=prediction, description=description, meds=final_meds, warnings=warnings, precautions=precaution_list)
+        return render_template(
+            'result.html',
+            disease=prediction,
+            description=description,
+            meds=final_meds,
+            warnings=warnings,
+            precautions=precaution_list,
+            confidence=confidence,
+            top_predictions=top_predictions
+        )
     else:
         conn.close()
-        return render_template('result.html', disease=prediction, description="No detailed information available.", meds=[], warnings=[], precautions=[])
+        return render_template(
+            'result.html',
+            disease=prediction,
+            description="No detailed information available.",
+            meds=[],
+            warnings=[],
+            precautions=[],
+            confidence=confidence,
+            top_predictions=top_predictions
+        )
 
 
 SYMPTOM_SYNONYMS = {
@@ -1736,10 +1799,11 @@ if __name__ == '__main__':
     is_debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
     app.run(host='0.0.0.0', port=5001, debug=is_debug)
 else:
-    # Ensure models and DB tables are ready under Gunicorn (e.g. Render)
+    # Ensure models, indexes, and DB tables are ready under Gunicorn (e.g. Render)
     load_resources()
     try:
         _conn = get_db_connection()
+        ensure_indexes(_conn)
         ensure_payment_tables(_conn)
         ensure_aid_table(_conn)
         _conn.close()

@@ -1,19 +1,12 @@
 import os
 import re
-import shutil
 import sqlite3
-import tempfile
 from datetime import datetime
 
 import pytest
 
-# Use an isolated copy of database.db for tests so production data is untouched
-_tmp_dir = tempfile.mkdtemp()
-_test_db = os.path.join(_tmp_dir, "test_database.db")
-shutil.copyfile("database.db", _test_db)
-os.environ["MEDAI_DB_PATH"] = _test_db
-
-import app as flask_app  # noqa: E402
+import app as flask_app
+_test_db = os.environ["MEDAI_DB_PATH"]
 
 
 @pytest.fixture

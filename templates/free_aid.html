@@ -139,7 +139,7 @@
                                         </button>
                                         <form action="/free_aid/delete/{{ req['id'] }}" method="POST" class="d-inline"
                                             onsubmit="return confirm('Delete this aid request?');">
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">🗑️</button>
+                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete" aria-label="Delete aid request for {{ req['patient_name'] }}">🗑️</button>
                                         </form>
                                     </td>
                                 </tr>

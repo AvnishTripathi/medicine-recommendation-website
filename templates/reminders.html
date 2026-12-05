@@ -65,7 +65,7 @@
                             <span class="badge bg-secondary ms-2">{{ reminder.method }}</span>
                         </div>
                         <form action="/reminders/delete/{{ reminder.id }}" method="POST" style="display:inline;">
-                            <button type="submit" class="btn btn-sm btn-outline-danger">🗑️</button>
+                            <button type="submit" class="btn btn-sm btn-outline-danger" aria-label="Delete reminder for {{ reminder.medicine_name }}">🗑️</button>
                         </form>
                     </li>
                     {% endfor %}
