@@ -5,46 +5,46 @@
     <div class="col-md-8">
         <div class="card">
             <div class="card-header bg-primary text-white">
-                <h4>Create Patient Medical Profile</h4>
+                <h4 class="mb-0">{{ 'Update' if profile else 'Create' }} Patient Medical Profile</h4>
             </div>
             <div class="card-body">
                 <form action="/profile" method="POST">
                     <div class="mb-3">
                         <label for="age" class="form-label">Age</label>
-                        <input type="number" class="form-control" id="age" name="age" required>
+                        <input type="number" class="form-control" id="age" name="age" value="{{ profile.age if profile else '' }}" required>
                     </div>
 
                     <div class="mb-3">
                         <label for="gender" class="form-label">Gender</label>
                         <select class="form-select" id="gender" name="gender" required>
                             <option value="">Select Gender</option>
-                            <option value="Male">Male</option>
-                            <option value="Female">Female</option>
-                            <option value="Other">Other</option>
+                            <option value="Male" {{ 'selected' if profile and profile.gender == 'Male' else '' }}>Male</option>
+                            <option value="Female" {{ 'selected' if profile and profile.gender == 'Female' else '' }}>Female</option>
+                            <option value="Other" {{ 'selected' if profile and profile.gender == 'Other' else '' }}>Other</option>
                         </select>
                     </div>
 
                     <div class="mb-3">
                         <label for="weight" class="form-label">Weight (kg)</label>
-                        <input type="number" step="0.1" class="form-control" id="weight" name="weight" required>
+                        <input type="number" step="0.1" class="form-control" id="weight" name="weight" value="{{ profile.weight if profile else '' }}" required>
                     </div>
 
                     <div class="mb-3">
                         <label for="existing_diseases" class="form-label">Existing Diseases</label>
                         <textarea class="form-control" id="existing_diseases" name="existing_diseases" rows="2"
-                            placeholder="e.g. Diabetes, Hypertension"></textarea>
+                            placeholder="e.g. Diabetes, Hypertension">{{ profile.medical_history if profile else '' }}</textarea>
                     </div>
 
                     <div class="mb-3">
                         <label for="allergies" class="form-label">Allergies</label>
                         <textarea class="form-control" id="allergies" name="allergies" rows="2"
-                            placeholder="e.g. Peanuts, Penicillin"></textarea>
+                            placeholder="e.g. Peanuts, Penicillin">{{ profile.allergies if profile else '' }}</textarea>
                     </div>
 
                     <div class="mb-3">
                         <label for="past_medicines" class="form-label">Past Medicines</label>
                         <textarea class="form-control" id="past_medicines" name="past_medicines" rows="2"
-                            placeholder="List any medicines taken previously"></textarea>
+                            placeholder="List any medicines taken previously">{{ profile.past_medicines if profile else '' }}</textarea>
                     </div>
 
                     <div class="d-grid">

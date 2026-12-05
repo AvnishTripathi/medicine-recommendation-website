@@ -1,0 +1,168 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container mt-2">
+    <div class="row justify-content-center mb-4">
+        <div class="col-md-10 text-center">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-2 mb-2">
+                🛒 Online Pharmacy &amp; Home Delivery
+            </span>
+            <h2 class="fw-bold text-primary">Buy Medicines Online</h2>
+            <p class="text-muted">Order verified medicines online with instant UPI, Card, or NetBanking payment.</p>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Order & Payment Form -->
+        <div class="col-lg-5">
+            <div class="card border-primary">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">💊 Order &amp; Checkout</h5>
+                </div>
+                <div class="card-body">
+                    <form action="/buy_medicine" method="POST">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Select Medicine</label>
+                            <select name="medicine_name" id="med-select" class="form-select" required>
+                                <option value="" disabled {{ 'selected' if not preselected_med else '' }}>Choose a medicine...</option>
+                                {% for item in catalog %}
+                                <option value="{{ item.name }}" data-price="{{ item.price }}"
+                                    {{ 'selected' if preselected_med|lower == item.name|lower else '' }}>
+                                    {{ item.name }} — ₹{{ item.price }} / strip
+                                </option>
+                                {% endfor %}
+                            </select>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold">Quantity (Strips)</label>
+                                <input type="number" name="quantity" id="qty-input" class="form-control" value="1" min="1" max="20" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold">Total Payable</label>
+                                <div class="form-control bg-light fw-bold text-success" id="total-display">₹50</div>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Full Name</label>
+                            <input type="text" name="buyer_name" class="form-control"
+                                value="{{ session.get('username', '') }}" placeholder="Recipient name" required>
+                        </div>
+
+                        <div class="row g-2 mb-3">
+                            <div class="col-6">
+                                <label class="form-label fw-semibold">Phone</label>
+                                <input type="text" name="phone" class="form-control" placeholder="10-digit mobile" required>
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label fw-semibold">State</label>
+                                <select name="state" class="form-select" required>
+                                    {% for st in indian_states %}
+                                    <option value="{{ st }}" {{ 'selected' if selected_state == st else '' }}>{{ st }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Delivery Address</label>
+                            <textarea name="address" class="form-control" rows="2" placeholder="House no., street, village/city, pincode" required></textarea>
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold">Payment Method</label>
+                            <select name="payment_method" class="form-select" required>
+                                <option value="UPI" selected>📱 UPI (GPay / PhonePe / Paytm)</option>
+                                <option value="Card">💳 Debit / Credit Card</option>
+                                <option value="NetBanking">🏦 NetBanking</option>
+                            </select>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary w-100 btn-lg fw-semibold" id="pay-btn">
+                            💳 Pay &amp; Order Medicine
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Medicine Orders -->
+        <div class="col-lg-7">
+            <div class="card">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">📦 My Medicine Orders &amp; Receipts</h5>
+                    <small class="text-muted">BPL / Village patient? <a href="/free_aid" class="text-success fw-semibold">Free Aid</a></small>
+                </div>
+                <div class="card-body p-0">
+                    {% if orders %}
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0 align-middle">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Medicine</th>
+                                    <th>Delivery</th>
+                                    <th>Payment</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for o in orders %}
+                                <tr>
+                                    <td>
+                                        <strong>{{ o['medicine_name'] }}</strong> × {{ o['quantity'] }}<br>
+                                        <small class="text-muted">Order #{{ o['id'] }}</small>
+                                    </td>
+                                    <td>
+                                        <small>{{ o['buyer_name'] }}</small><br>
+                                        <small class="text-muted">{{ o['address'] }}{% if o['state'] %}, {{ o['state'] }}{% endif %}</small>
+                                    </td>
+                                    <td>
+                                        {% if o['status'] == 'Confirmed' %}
+                                        <span class="badge bg-success">✅ Paid ₹{{ o['total_amount']|int }} ({{ o['payment_method'] }})</span><br>
+                                        <a href="/receipt/{{ o['transaction_id'] }}" class="small fw-semibold">🧾 View Receipt</a>
+                                        {% else %}
+                                        <span class="badge bg-warning text-dark">⏳ {{ o['status'] }} ₹{{ o['total_amount']|int }}</span><br>
+                                        <a href="/pay/{{ o['transaction_id'] }}" class="small fw-semibold text-primary">📱 Scan QR &amp; Pay</a>
+                                        {% endif %}
+                                    </td>
+                                    <td><span class="badge bg-info text-dark">{{ o['status'] }}</span></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="text-muted text-center py-4 mb-0">No medicine orders placed yet.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const medSelect = document.getElementById('med-select');
+        const qtyInput = document.getElementById('qty-input');
+        const totalDisplay = document.getElementById('total-display');
+        const payBtn = document.getElementById('pay-btn');
+
+        function updateTotal() {
+            const opt = medSelect.options[medSelect.selectedIndex];
+            const price = opt && opt.dataset.price ? parseFloat(opt.dataset.price) : 50;
+            const qty = Math.max(1, parseInt(qtyInput.value, 10) || 1);
+            const total = Math.round(price * qty);
+            totalDisplay.textContent = '₹' + total;
+            payBtn.textContent = '💳 Pay ₹' + total + ' & Order Medicine';
+        }
+
+        medSelect.addEventListener('change', updateTotal);
+        qtyInput.addEventListener('input', updateTotal);
+        updateTotal();
+    })();
+</script>
+{% endblock %}

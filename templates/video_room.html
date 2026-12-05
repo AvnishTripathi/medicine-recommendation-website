@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container-fluid px-2">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h3 class="fw-bold mb-0">📹 Live Telemedicine Video Room</h3>
+            <small class="text-muted">{{ appt['doctor_name'] }} • {{ appt['appointment_time'].replace('T', ' ') }} • Language: {{ appt['language'] or 'English' }}</small>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{{ appt['meeting_link'] }}" target="_blank" class="btn btn-sm btn-outline-primary">↗ Open in Full Jitsi Tab</a>
+            <a href="/appointments" class="btn btn-sm btn-outline-secondary">← Back to Appointments</a>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <!-- Embedded Video Call -->
+        <div class="col-lg-8">
+            <div class="card overflow-hidden border-primary">
+                <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center py-2">
+                    <span>🔒 Encrypted Video Consultation ({{ room_name }})</span>
+                    <span class="badge bg-success">✅ Paid</span>
+                </div>
+                <div style="height: 500px; background: #0f172a;">
+                    <iframe
+                        src="https://meet.jit.si/{{ room_name }}#config.prejoinPageEnabled=false"
+                        allow="camera; microphone; fullscreen; display-capture; autoplay"
+                        style="width: 100%; height: 100%; border: 0;">
+                    </iframe>
+                </div>
+            </div>
+        </div>
+
+        <!-- Patient Vitals + Live E-Prescription -->
+        <div class="col-lg-4">
+            <div class="card mb-3 border-info">
+                <div class="card-header bg-info text-white py-2">
+                    <strong>🩺 Patient Snapshot &amp; Vitals</strong>
+                </div>
+                <div class="card-body">
+                    {% if appt['reason'] %}
+                    <p class="mb-2"><strong>Reason / Symptoms:</strong> {{ appt['reason'] }}</p>
+                    {% endif %}
+                    {% if vitals %}
+                    <div class="row text-center g-2">
+                        <div class="col-4">
+                            <div class="p-2 bg-light rounded">
+                                <div class="small text-muted">Heart Rate</div>
+                                <strong class="text-danger">{{ vitals['heart_rate'] }} bpm</strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 bg-light rounded">
+                                <div class="small text-muted">BP</div>
+                                <strong class="text-primary">{{ vitals['bp_systolic'] }}/{{ vitals['bp_diastolic'] }}</strong>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="p-2 bg-light rounded">
+                                <div class="small text-muted">Sugar</div>
+                                <strong class="text-warning">{{ vitals['sugar_level'] }}</strong>
+                            </div>
+                        </div>
+                    </div>
+                    {% else %}
+                    <p class="text-muted small mb-0">No wearable vitals synced yet. <a href="/vitals">Sync Vitals</a></p>
+                    {% endif %}
+                </div>
+            </div>
+
+            <div class="card border-success">
+                <div class="card-header bg-success text-white py-2">
+                    <strong>📝 Doctor's Live E-Prescription</strong>
+                </div>
+                <div class="card-body">
+                    {% if role in ['admin', 'doctor'] %}
+                    <form method="POST">
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Prescription &amp; Clinical Notes</label>
+                            <textarea name="doctor_prescription" class="form-control" rows="5" placeholder="Write medicines, dosage, and advice...">{{ appt['doctor_prescription'] or '' }}</textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold small">Consultation Status</label>
+                            <select name="status" class="form-select form-select-sm">
+                                <option value="Scheduled" {{ 'selected' if appt['status'] == 'Scheduled' else '' }}>Scheduled</option>
+                                <option value="Completed" {{ 'selected' if appt['status'] == 'Completed' else '' }}>Completed</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100 fw-semibold">Save E-Prescription</button>
+                    </form>
+                    {% else %}
+                    {% if appt['doctor_prescription'] %}
+                    <div class="alert alert-success mb-2" style="white-space: pre-line;">{{ appt['doctor_prescription'] }}</div>
+                    <a href="/buy_medicine" class="btn btn-sm btn-primary w-100">🛒 Order Prescribed Medicines</a>
+                    {% else %}
+                    <p class="text-muted small mb-0">Waiting for the doctor to add prescription notes during or after the call.</p>
+                    {% endif %}
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

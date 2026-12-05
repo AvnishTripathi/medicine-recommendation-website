@@ -10,6 +10,8 @@ __pycache__/
 
 # Data & Logs
 app.log
+*.log
+cookie*.txt
 email_log.txt
 debug_log.txt
 

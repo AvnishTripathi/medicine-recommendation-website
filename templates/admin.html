@@ -15,6 +15,10 @@
             <button class="nav-link" id="patients-tab" data-bs-toggle="tab" data-bs-target="#patients"
                 type="button">Patients</button>
         </li>
+        <li class="nav-item">
+            <button class="nav-link" id="aid-tab" data-bs-toggle="tab" data-bs-target="#aid"
+                type="button">Free Aid Requests</button>
+        </li>
     </ul>
 
     <form action="/admin/retrain_model" method="POST" class="d-inline">
@@ -125,6 +129,54 @@
                     <td>{{ p['age'] }}</td>
                     <td>{{ p['disease'] }}</td>
                     <td>{{ p['timestamp'] }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Free Aid Requests Tab -->
+    <div class="tab-pane fade" id="aid">
+        <h3>Rural &amp; BPL Free Hospital Aid Requests</h3>
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Patient &amp; Village</th>
+                    <th>Card / Scheme</th>
+                    <th>Hospital</th>
+                    <th>Status / Token</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for req in aid_requests %}
+                <tr>
+                    <td>
+                        <strong>{{ req['patient_name'] }}</strong><br>
+                        <small class="text-muted">📍 {{ req['village'] }}{% if req['state'] %}, {{ req['state'] }}{% endif %} • {{ req['disease'] }}</small>
+                    </td>
+                    <td>{{ req['card_type'] }}</td>
+                    <td><small>{{ req['hospital_name'] }}</small></td>
+                    <td>
+                        <span class="badge bg-{{ 'success' if req['status'] == 'Approved' else ('danger' if req['status'] == 'Declined' else 'warning text-dark') }}">
+                            {{ req['status'] }}
+                        </span>
+                        {% if req['aid_token'] %}
+                        <br><small class="fw-bold text-primary">{{ req['aid_token'] }}</small>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if req['status'] == 'Pending' %}
+                        <form action="/admin/aid/{{ req['id'] }}/approve" method="POST" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-success">Approve Token</button>
+                        </form>
+                        <form action="/admin/aid/{{ req['id'] }}/decline" method="POST" class="d-inline">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">Decline</button>
+                        </form>
+                        {% else %}
+                        <small class="text-muted">Processed</small>
+                        {% endif %}
+                    </td>
                 </tr>
                 {% endfor %}
             </tbody>

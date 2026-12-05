@@ -70,6 +70,507 @@ def get_db_connection():
     conn.row_factory = sqlite3.Row
     return conn
 
+def get_jan_aushadhi_info(med_name):
+    """Return low-cost Jan Aushadhi generic equivalent and estimated savings."""
+    name_low = (med_name or '').lower()
+    mapping = [
+        ('paracetamol', 'Paracetamol 500mg (Jan Aushadhi)', 11, 45),
+        ('acetaminophen', 'Paracetamol 500mg (Jan Aushadhi)', 11, 45),
+        ('ibuprofen', 'Ibuprofen 400mg (Jan Aushadhi)', 14, 65),
+        ('amoxicillin', 'Amoxicillin 500mg (Jan Aushadhi)', 28, 130),
+        ('azithromycin', 'Azithromycin 500mg (Jan Aushadhi)', 35, 145),
+        ('metformin', 'Metformin 500mg (Jan Aushadhi)', 15, 70),
+        ('cetirizine', 'Cetirizine 10mg (Jan Aushadhi)', 7, 38),
+        ('omeprazole', 'Omeprazole 20mg (Jan Aushadhi)', 12, 75),
+        ('pantoprazole', 'Pantoprazole 40mg (Jan Aushadhi)', 14, 95),
+        ('aspirin', 'Aspirin 75mg (Jan Aushadhi)', 8, 35),
+        ('ciprofloxacin', 'Ciprofloxacin 500mg (Jan Aushadhi)', 24, 110),
+        ('prednisone', 'Prednisolone 10mg (Jan Aushadhi)', 12, 55),
+        ('chlorpheniramine', 'CPM 4mg (Jan Aushadhi)', 6, 32),
+        ('ors', 'ORS Powder Sachet (Jan Aushadhi)', 5, 22),
+    ]
+    for key, gen_name, gen_price, brand_price in mapping:
+        if key in name_low:
+            return gen_name, gen_price, brand_price
+    return f"{med_name} (Generic / Jan Aushadhi)", 18, 90
+
+
+def get_visual_schedule(dosage):
+    """Convert dosage text into simple visual icons for rural/non-reader patients."""
+    d = (dosage or '').lower()
+    if 'twice' in d or '12 hours' in d or 'bd' in d:
+        return '☀️ Morning & 🌙 Night (After Food)'
+    if 'thrice' in d or '8 hours' in d or '6 hours' in d or 'tds' in d:
+        return '☀️ Morning • 🌤️ Afternoon • 🌙 Night'
+    if 'night' in d or 'bedtime' in d:
+        return '🌙 Night Only (Before Sleep)'
+    return '☀️ Morning (After Food) — Follow Doctor Note'
+
+
+def ensure_aid_table(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS hospital_aid_requests (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        patient_name TEXT NOT NULL,
+        state TEXT DEFAULT '',
+        village TEXT NOT NULL,
+        phone TEXT,
+        card_type TEXT NOT NULL,
+        disease TEXT,
+        hospital_name TEXT NOT NULL,
+        aid_token TEXT,
+        status TEXT DEFAULT 'Pending',
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+    )''')
+    cols = [c[1] for c in conn.execute("PRAGMA table_info(hospital_aid_requests)").fetchall()]
+    if 'state' not in cols:
+        conn.execute("ALTER TABLE hospital_aid_requests ADD COLUMN state TEXT DEFAULT ''")
+    conn.commit()
+
+
+INDIAN_STATES = [
+    "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh",
+    "Delhi", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jammu & Kashmir",
+    "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra",
+    "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab",
+    "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura",
+    "Uttar Pradesh", "Uttarakhand", "West Bengal", "Other / UT"
+]
+
+
+@app.context_processor
+def inject_state_context():
+    return {
+        'indian_states': INDIAN_STATES,
+        'selected_state': session.get('selected_state', 'All India')
+    }
+
+
+MERCHANT_UPI_ID = os.environ.get('MEDAI_UPI_ID', 'medairecommender@upi')
+MERCHANT_NAME = 'MedAI Recommender'
+
+
+def ensure_payment_tables(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS payments (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        payer_name TEXT DEFAULT '',
+        service_type TEXT NOT NULL,
+        amount REAL NOT NULL,
+        payment_method TEXT NOT NULL,
+        transaction_id TEXT NOT NULL,
+        utr_number TEXT DEFAULT '',
+        status TEXT DEFAULT 'Paid',
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+    )''')
+    p_cols = [c[1] for c in conn.execute("PRAGMA table_info(payments)").fetchall()]
+    if 'payer_name' not in p_cols:
+        conn.execute("ALTER TABLE payments ADD COLUMN payer_name TEXT DEFAULT ''")
+    if 'utr_number' not in p_cols:
+        conn.execute("ALTER TABLE payments ADD COLUMN utr_number TEXT DEFAULT ''")
+    cols = [c[1] for c in conn.execute("PRAGMA table_info(appointments)").fetchall()]
+    if 'payment_amount' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN payment_amount REAL DEFAULT 0")
+    if 'payment_method' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN payment_method TEXT DEFAULT ''")
+    if 'payment_status' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN payment_status TEXT DEFAULT 'Pending'")
+    if 'transaction_id' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN transaction_id TEXT DEFAULT ''")
+    if 'reason' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN reason TEXT DEFAULT ''")
+    if 'language' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN language TEXT DEFAULT 'English'")
+    if 'doctor_prescription' not in cols:
+        conn.execute("ALTER TABLE appointments ADD COLUMN doctor_prescription TEXT DEFAULT ''")
+    conn.execute('''CREATE TABLE IF NOT EXISTS medicine_orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER,
+        buyer_name TEXT NOT NULL,
+        phone TEXT,
+        state TEXT DEFAULT '',
+        address TEXT NOT NULL,
+        medicine_name TEXT NOT NULL,
+        quantity INTEGER NOT NULL,
+        unit_price REAL NOT NULL,
+        total_amount REAL NOT NULL,
+        payment_method TEXT NOT NULL,
+        transaction_id TEXT NOT NULL,
+        status TEXT DEFAULT 'Confirmed',
+        timestamp DATETIME DEFAULT CURRENT_TIMESTAMP
+    )''')
+    conn.commit()
+
+
+def record_payment(conn, user_id, service_type, amount, method, status='Paid', payer_name=''):
+    import random, time
+    txn_id = f"TXN-MEDAI-{int(time.time())}-{random.randint(100, 999)}"
+    conn.execute(
+        '''INSERT INTO payments (user_id, payer_name, service_type, amount, payment_method, transaction_id, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?)''',
+        (user_id or 0, payer_name, service_type, amount, method, txn_id, status)
+    )
+    return txn_id
+
+
+def _luhn_valid(card_num):
+    digits = [int(d) for d in card_num if d.isdigit()]
+    if len(digits) < 13 or len(digits) > 19:
+        return False
+    checksum = 0
+    reverse_digits = digits[::-1]
+    for i, d in enumerate(reverse_digits):
+        if i % 2 == 1:
+            d *= 2
+            if d > 9:
+                d -= 9
+        checksum += d
+    return checksum % 10 == 0
+
+
+@app.route('/pay/<txn_id>', methods=['GET', 'POST'])
+def pay_qr(txn_id):
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+    payment = conn.execute('SELECT * FROM payments WHERE transaction_id = ?', (txn_id,)).fetchone()
+    if not payment:
+        conn.close()
+        flash('Payment record not found.', 'danger')
+        return redirect(url_for('index'))
+
+    if payment['status'] == 'Paid':
+        conn.close()
+        return redirect(url_for('payment_receipt', txn_id=txn_id))
+
+    method = (payment['payment_method'] or 'UPI').strip()
+
+    if request.method == 'POST':
+        import re
+        from datetime import datetime
+        ref_value = ''
+
+        if method == 'Card':
+            holder = request.form.get('card_holder', '').strip()
+            raw_num = re.sub(r'\D', '', request.form.get('card_number', ''))
+            expiry = request.form.get('card_expiry', '').strip()
+            cvv = re.sub(r'\D', '', request.form.get('card_cvv', ''))
+
+            if len(holder) < 2:
+                conn.close()
+                flash('Please enter a valid Cardholder Name.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            if not _luhn_valid(raw_num):
+                conn.close()
+                flash('Invalid Card Number. Payment not completed.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            exp_match = re.match(r'^(0[1-9]|1[0-2])/(\d{2})$', expiry)
+            if not exp_match:
+                conn.close()
+                flash('Invalid Expiry Date. Use MM/YY format.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            exp_month, exp_year = int(exp_match.group(1)), 2000 + int(exp_match.group(2))
+            now = datetime.now()
+            if exp_year < now.year or (exp_year == now.year and exp_month < now.month):
+                conn.close()
+                flash('Card is expired. Payment not completed.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            if len(cvv) not in (3, 4):
+                conn.close()
+                flash('Invalid CVV (must be 3 or 4 digits). Payment not completed.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            ref_value = f"Card ****{raw_num[-4:]}"
+
+        elif method == 'NetBanking':
+            bank_name = request.form.get('bank_name', '').strip()
+            cust_id = request.form.get('net_user_id', '').strip()
+            bank_otp = re.sub(r'\D', '', request.form.get('bank_otp', ''))
+
+            if not bank_name or len(cust_id) < 4:
+                conn.close()
+                flash('Please select a bank and enter a valid Customer / User ID.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            if len(bank_otp) != 6:
+                conn.close()
+                flash('Please enter the 6-digit Bank OTP / Transaction PIN to complete payment.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            ref_value = f"{bank_name} (ID: {cust_id[:3]}***)"
+
+        else:
+            utr = re.sub(r'\D', '', request.form.get('utr_number', '').strip())
+            if len(utr) != 12:
+                conn.close()
+                flash('Payment not verified. Please complete the UPI transfer and enter your 12-digit UTR / Reference number.', 'danger')
+                return redirect(url_for('pay_qr', txn_id=txn_id))
+            ref_value = f"UTR {utr}"
+
+        conn.execute("UPDATE payments SET status = 'Paid', utr_number = ? WHERE transaction_id = ?", (ref_value, txn_id))
+        conn.execute("UPDATE medicine_orders SET status = 'Confirmed' WHERE transaction_id = ?", (txn_id,))
+        conn.execute("UPDATE appointments SET payment_status = 'Paid' WHERE transaction_id = ?", (txn_id,))
+        conn.commit()
+        conn.close()
+        flash('Payment verified and completed! Here is your official receipt.', 'success')
+        return redirect(url_for('payment_receipt', txn_id=txn_id))
+
+    from urllib.parse import quote
+    amt_str = f"{float(payment['amount']):.2f}"
+    upi_uri = f"upi://pay?pa={quote(MERCHANT_UPI_ID)}&pn={quote(MERCHANT_NAME)}&am={amt_str}&cu=INR&tn={quote(txn_id)}"
+    conn.close()
+    return render_template('pay_qr.html', payment=payment, upi_uri=upi_uri, merchant_upi=MERCHANT_UPI_ID, merchant_name=MERCHANT_NAME)
+
+
+@app.route('/receipt/<txn_id>')
+def payment_receipt(txn_id):
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+    payment = conn.execute('SELECT * FROM payments WHERE transaction_id = ?', (txn_id,)).fetchone()
+    if not payment:
+        conn.close()
+        flash('Receipt not found.', 'danger')
+        return redirect(url_for('index'))
+
+    if payment['status'] != 'Paid':
+        conn.close()
+        flash('Payment is not completed yet. Please complete payment to get your receipt.', 'warning')
+        return redirect(url_for('pay_qr', txn_id=txn_id))
+
+    order = conn.execute('SELECT * FROM medicine_orders WHERE transaction_id = ?', (txn_id,)).fetchone()
+    appointment = conn.execute('SELECT * FROM appointments WHERE transaction_id = ?', (txn_id,)).fetchone()
+    conn.close()
+    return render_template('receipt.html', payment=payment, order=order, appointment=appointment)
+
+
+@app.route('/set_state', methods=['POST'])
+def set_state():
+    chosen = request.form.get('state', 'All India').strip() or 'All India'
+    session['selected_state'] = chosen
+    return redirect(request.referrer or url_for('index'))
+
+
+@app.route('/buy_medicine', methods=['GET', 'POST'])
+def buy_medicine():
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+
+    # Build catalog from pharmacy_stock + medicines
+    stock_rows = conn.execute(
+        'SELECT medicine_name, ROUND(MIN(price), 0) as price FROM pharmacy_stock GROUP BY medicine_name ORDER BY medicine_name'
+    ).fetchall()
+    catalog_map = {r['medicine_name']: int(r['price'] or 50) for r in stock_rows}
+
+    med_rows = conn.execute('SELECT DISTINCT name FROM medicines ORDER BY name').fetchall()
+    for r in med_rows:
+        if r['name'] not in catalog_map:
+            catalog_map[r['name']] = 50
+
+    catalog = [{'name': k, 'price': v} for k, v in sorted(catalog_map.items())]
+
+    if request.method == 'POST':
+        medicine_name = request.form.get('medicine_name', '').strip()
+        try:
+            quantity = max(1, min(20, int(request.form.get('quantity', 1))))
+        except (ValueError, TypeError):
+            quantity = 1
+        buyer_name = request.form.get('buyer_name', '').strip() or session.get('username') or 'Guest Buyer'
+        phone = request.form.get('phone', '').strip()
+        state = request.form.get('state', '').strip() or session.get('selected_state', 'All India')
+        address = request.form.get('address', '').strip()
+        payment_method = request.form.get('payment_method', 'UPI')
+
+        if not medicine_name or not address:
+            conn.close()
+            flash('Please select a medicine and enter a delivery address.', 'warning')
+            return redirect(url_for('buy_medicine'))
+
+        unit_price = catalog_map.get(medicine_name, 50)
+        total_amount = unit_price * quantity
+        user_id = session.get('user_id', 0)
+
+        txn_id = record_payment(conn, user_id, f'Online Medicine Order ({medicine_name} x{quantity})', total_amount, payment_method, status='Pending', payer_name=buyer_name)
+        conn.execute(
+            '''INSERT INTO medicine_orders
+               (user_id, buyer_name, phone, state, address, medicine_name, quantity, unit_price, total_amount, payment_method, transaction_id, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Awaiting Payment')''',
+            (user_id, buyer_name, phone, state, address, medicine_name, quantity, unit_price, total_amount, payment_method, txn_id)
+        )
+        conn.commit()
+        conn.close()
+        return redirect(url_for('pay_qr', txn_id=txn_id))
+
+    user_id = session.get('user_id')
+    if user_id:
+        orders = conn.execute('SELECT * FROM medicine_orders WHERE user_id = ? ORDER BY timestamp DESC', (user_id,)).fetchall()
+    else:
+        orders = conn.execute('SELECT * FROM medicine_orders ORDER BY timestamp DESC LIMIT 10').fetchall()
+    conn.close()
+
+    preselected_med = request.args.get('medicine', '').strip()
+    return render_template('buy_medicine.html', catalog=catalog, orders=orders, preselected_med=preselected_med)
+
+
+def evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='moderate'):
+    """Evaluate safety, side effects, effectiveness, and drug interactions for candidate medicines."""
+    final_meds = []
+    warnings = []
+
+    def safe_transform(encoder, value):
+        try:
+            return encoder.transform([value])[0]
+        except Exception:
+            return 0
+
+    for row in meds_rows:
+        row_dict = dict(row)
+        med_name = row_dict['name']
+
+        # Select dosage based on severity with fallback to generic dosage
+        if severity == 'mild':
+            dosage = row_dict.get('dosage_mild')
+        elif severity == 'severe':
+            dosage = row_dict.get('dosage_severe')
+        else:
+            dosage = row_dict.get('dosage_moderate')
+
+        if not dosage:
+            dosage = row_dict.get('dosage_moderate') or row_dict.get('dosage') or "Consult Doctor"
+
+        min_age = row_dict.get('min_age') or 0
+        contra = row_dict.get('contraindications') or ""
+        is_safe = True
+        reason = ""
+
+        if patient_profile:
+            try:
+                patient_age = int(patient_profile['age'])
+                if min_age and patient_age < int(min_age):
+                    is_safe = False
+                    reason = f"Not recommended for age < {min_age}"
+                    warnings.append(f"Caution: {med_name} is not recommended for age < {min_age}")
+            except (ValueError, TypeError):
+                pass
+
+            if patient_profile.get('allergies') and med_name.lower() in patient_profile['allergies'].lower():
+                is_safe = False
+                reason = f"Allergic to {med_name}"
+                warnings.append(f"WARNING: Patient is allergic to {med_name}")
+
+        # Fetch Side Effects & compute risk
+        side_effects_rows = conn.execute(
+            'SELECT side_effect, risk_level FROM side_effects WHERE medicine_name LIKE ?',
+            (med_name.strip(),)
+        ).fetchall()
+
+        med_side_effects = []
+        high_risk_found = False
+        high_risk_count = 0
+        moderate_risk_count = 0
+
+        for se_row in side_effects_rows:
+            effect = se_row['side_effect']
+            risk = se_row['risk_level'] or 'Low'
+            risk_warning = ""
+
+            if patient_profile:
+                if patient_profile.get('allergies') and effect.lower() in patient_profile['allergies'].lower():
+                    risk_warning = " (Risk: High - Matches Allergy)"
+                    high_risk_found = True
+                elif patient_profile.get('medical_history') and effect.lower() in patient_profile['medical_history'].lower():
+                    risk_warning = " (Risk: High - Matches History)"
+                    high_risk_found = True
+                elif risk.lower() == 'high':
+                    risk_warning = " (Risk: High)"
+
+            if risk.lower() == 'high':
+                high_risk_count += 1
+            elif risk.lower() == 'moderate':
+                moderate_risk_count += 1
+
+            med_side_effects.append({'effect': effect, 'risk': risk, 'warning': risk_warning})
+
+        aggregate_risk = "Low"
+        if high_risk_found or high_risk_count > 1:
+            aggregate_risk = "High"
+        elif high_risk_count == 1 or moderate_risk_count > 2:
+            aggregate_risk = "Medium"
+
+        # Effectiveness Prediction
+        eff_score = 85
+        if effectiveness_model is not None and label_encoders is not None:
+            try:
+                u_age = 30
+                if patient_profile:
+                    try:
+                        u_age = int(patient_profile['age'])
+                    except (ValueError, TypeError):
+                        pass
+
+                d_enc = safe_transform(label_encoders['disease'], prediction)
+                m_enc = safe_transform(label_encoders['medicine'], med_name)
+                sev_enc = 0 if severity == 'mild' else (2 if severity == 'severe' else 1)
+
+                eff_input = pd.DataFrame(
+                    [[u_age, d_enc, m_enc, sev_enc]],
+                    columns=['Age', 'Disease_Encoded', 'Medicine_Encoded', 'Severity']
+                )
+                eff_score = max(0, min(100, int(effectiveness_model.predict(eff_input)[0])))
+            except Exception as e:
+                logging.error(f"Effectiveness Prediction Error: {e}")
+                eff_score = 85
+
+        if not is_safe and reason and f"{med_name}: {reason}" not in warnings:
+            pass  # Already added specific warning above
+
+        gen_name, gen_price, brand_price = get_jan_aushadhi_info(med_name)
+        visual_schedule = get_visual_schedule(dosage)
+
+        final_meds.append({
+            'name': med_name,
+            'dosage': dosage,
+            'min_age': min_age,
+            'contraindications': contra,
+            'is_safe': is_safe,
+            'effectiveness': eff_score,
+            'side_effects': med_side_effects,
+            'high_risk': high_risk_found,
+            'aggregate_risk': aggregate_risk,
+            'generic_name': gen_name,
+            'generic_price': gen_price,
+            'branded_price': brand_price,
+            'visual_schedule': visual_schedule
+        })
+
+    # Check for Medicine Interactions
+    if len(final_meds) > 1:
+        interaction_rows = conn.execute('SELECT medicine_1, medicine_2, risk_level FROM medicine_interactions').fetchall()
+        for i in range(len(final_meds)):
+            for j in range(i + 1, len(final_meds)):
+                m1_clean = final_meds[i]['name'].strip()
+                m2_clean = final_meds[j]['name'].strip()
+                for row in interaction_rows:
+                    db_m1 = row['medicine_1'].strip()
+                    db_m2 = row['medicine_2'].strip()
+                    risk = row['risk_level']
+                    if (m1_clean.lower() == db_m1.lower() and m2_clean.lower() == db_m2.lower()) or \
+                       (m1_clean.lower() == db_m2.lower() and m2_clean.lower() == db_m1.lower()):
+                        warnings.append(f"⚠️ Interaction Warning: {m1_clean} + {m2_clean} -> {risk}")
+
+    return final_meds, warnings
+
+
+def get_decrypted_patient_profile(conn, patient_id):
+    if not patient_id:
+        return None
+    row = conn.execute(
+        'SELECT age, gender, weight, allergies, medical_history, past_medicines FROM patient_profile WHERE patient_id = ?',
+        (patient_id,)
+    ).fetchone()
+    if not row:
+        return None
+    profile = dict(row)
+    profile['allergies'] = cipher_suite.decrypt(profile['allergies'])
+    profile['medical_history'] = cipher_suite.decrypt(profile['medical_history'])
+    return profile
+
+
 @app.route('/')
 def index():
     if symptoms_list is None:
@@ -84,492 +585,382 @@ def predict():
             flash("Model not loaded. Please contact admin.", "danger")
             return redirect(url_for('index'))
 
-    if request.method == 'POST':
-        user_symptoms = request.form.getlist('symptoms')
-        severity = request.form.get('severity', 'moderate')
-        
-        # Prepare input vector
-        input_vector = np.zeros(len(symptoms_list))
-        for symptom in user_symptoms:
-            if symptom in symptoms_list:
-                index = symptoms_list.index(symptom)
-                input_vector[index] = 1
-        
-        # Predict
-        # Fix: UserWarning: X does not have valid feature names, but MultinomialNB was fitted with feature names
-        input_df = pd.DataFrame([input_vector], columns=symptoms_list)
-        prediction = model.predict(input_df)[0]
-        
-        # Save symptoms to DB
-        patient_id = session.get('patient_id')
-        logging.info(f"Predict Route: Retrieved patient_id from session: {patient_id}")
-        
-        conn = get_db_connection()
-        if patient_id:
-            try:
-                for symptom in user_symptoms:
-                    conn.execute("INSERT INTO patient_symptoms (patient_id, symptom_name) VALUES (?, ?)", (patient_id, symptom))
-                conn.commit()
-                logging.info(f"Predict Route: Successfully saved {len(user_symptoms)} symptoms for patient {patient_id}")
-            except Exception as e:
-                logging.error(f"Predict Route: Error saving symptoms: {e}")
-        else:
-            logging.warning("Predict Route: No patient_id in session, skipping symptom save.")
-        
-        # Fetch details from DB
-        disease_info = conn.execute('SELECT * FROM diseases WHERE name = ?', (prediction,)).fetchone()
-        
-        if disease_info:
-            disease_id = disease_info['id']
-            description = disease_info['description']
-            
-            description = disease_info['description']
-            
-            # Fetch medicines with details
-            meds_rows = conn.execute('SELECT name, dosage_mild, dosage_moderate, dosage_severe, min_age, contraindications FROM medicines WHERE disease_id = ?', (disease_id,)).fetchall()
-            
-            # Fetch patient profile for filtering
-            # Fetch patient profile for filtering
-            patient_profile = None
-            if patient_id:
-                 # Fetch allergies AND medical_history (Fix: Added medical_history)
-                 patient_profile_row = conn.execute('SELECT age, allergies, medical_history FROM patient_profile WHERE patient_id = ?', (patient_id,)).fetchone()
-                 
-                 if patient_profile_row:
-                     patient_profile = dict(patient_profile_row)
-                     # Decrypt sensitive data
-                     patient_profile['allergies'] = cipher_suite.decrypt(patient_profile['allergies'])
-                     patient_profile['medical_history'] = cipher_suite.decrypt(patient_profile['medical_history'])
+    user_symptoms = request.form.getlist('symptoms')
+    if not user_symptoms:
+        flash("Please select at least one symptom.", "warning")
+        return redirect(url_for('index'))
 
-            final_meds = []
-            warnings = []
-            
-            for row in meds_rows:
-                med_name = row['name']
-                
-                # Select dosage based on severity
-                if severity == 'mild':
-                    dosage = row['dosage_mild']
-                elif severity == 'severe':
-                    dosage = row['dosage_severe']
-                else:
-                    dosage = row['dosage_moderate']
-                    
-                # Fallback if specific dosage is missing (though our DB init handles it)
-                if not dosage:
-                    dosage = row['dosage_moderate'] if row['dosage_moderate'] else "Consult Doctor"
+    severity = request.form.get('severity', 'moderate')
 
-                min_age = row['min_age']
-                contra = row['contraindications']
-                is_safe = True
-                
-                if patient_profile:
-                    # Age Check
-                    try:
-                         patient_age = int(patient_profile['age'])
-                         if patient_age < min_age:
-                             is_safe = False
-                             warnings.append(f"Caution: {med_name} is not recommended for age < {min_age}")
-                    except:
-                        pass
-                    
-                    # Allergy Check
-                    if patient_profile['allergies'] and med_name.lower() in patient_profile['allergies'].lower():
-                        is_safe = False
-                        warnings.append(f"WARNING: Patient is allergic to {med_name}")
+    # Prepare input vector
+    input_vector = np.zeros(len(symptoms_list))
+    for symptom in user_symptoms:
+        if symptom in symptoms_list:
+            index = symptoms_list.index(symptom)
+            input_vector[index] = 1
 
-                # Effectiveness Prediction
-                eff_score = 0
-                try:
-                    # Default Age if not logged in = 30
-                    u_age = 30
-                    if patient_profile:
-                         try:
-                             u_age = int(patient_profile['age'])
-                         except:
-                             pass
-                    
-                    # Clean strings for encoding (handle lookup errors safely)
-                    d_enc = -1
-                    m_enc = -1
-                    
-                    # Note: We are using encoders trained on specific strings. 
-                    # If new med/disease appears that wasn't in training, this will fail or need fallback.
-                    # Since we used random choice from specific lists in training, we need to handle "unseen labels".
-                    
-                    # Helper to safely encode
-                    def safe_transform(encoder, value):
-                        try:
-                            return encoder.transform([value])[0]
-                        except:
-                            # Fallback: return a random class or 0
-                            return 0
-                            
-                    d_enc = safe_transform(label_encoders['disease'], prediction)
-                    m_enc = safe_transform(label_encoders['medicine'], med_name)
-                    
-                    # Encode Severity
-                    sev_enc = 1 # Moderate default
-                    if severity == 'mild': sev_enc = 0
-                    elif severity == 'severe': sev_enc = 2
-                    
-                    # Predict
-                    eff_input = pd.DataFrame([[u_age, d_enc, m_enc, sev_enc]], columns=['Age', 'Disease_Encoded', 'Medicine_Encoded', 'Severity'])
-                    eff_score = int(effectiveness_model.predict(eff_input)[0])
-                    
-                except Exception as e:
-                    logging.error(f"Effectiveness Prediction Error: {e}")
-                    eff_score = 85 # Fallback default
+    input_df = pd.DataFrame([input_vector], columns=symptoms_list)
+    prediction = model.predict(input_df)[0]
 
-                final_meds.append({'name': med_name, 'dosage': dosage, 'contraindications': contra, 'is_safe': is_safe, 'effectiveness': eff_score})
-            
-            # Check for Medicine Interactions
-            if len(final_meds) > 1:
-                interaction_rows = conn.execute('SELECT medicine_1, medicine_2, risk_level FROM medicine_interactions').fetchall()
-                for i in range(len(final_meds)):
-                    for j in range(i + 1, len(final_meds)):
-                        m1 = final_meds[i]['name']
-                        m2 = final_meds[j]['name']
-                        
-                        m1_clean = m1.strip()
-                        m2_clean = m2.strip()
-                        
-                        for row in interaction_rows:
-                            db_m1 = row['medicine_1'].strip()
-                            db_m2 = row['medicine_2'].strip()
-                            risk = row['risk_level']
-                            
-                            # Check both directions
-                            if (m1_clean.lower() == db_m1.lower() and m2_clean.lower() == db_m2.lower()) or \
-                               (m1_clean.lower() == db_m2.lower() and m2_clean.lower() == db_m1.lower()):
-                                warnings.append(f"⚠️ Interaction Warning: {m1_clean} + {m2_clean} -> {risk}")
-            prec_row = conn.execute('SELECT * FROM precautions WHERE disease_id = ?', (disease_id,)).fetchone()
-            precaution_list = []
-            if prec_row:
-                precaution_list = [prec_row['precaution_1'], prec_row['precaution_2'], prec_row['precaution_3'], prec_row['precaution_4']]
-            
-            conn.close()
-            return render_template('result.html', disease=prediction, description=description, meds=final_meds, warnings=warnings, precautions=precaution_list)
-        else:
-            conn.close()
-            return render_template('result.html', disease=prediction, description="No detailed information available.", meds=[], precautions=[])
+    patient_id = session.get('patient_id')
+    logging.info(f"Predict Route: Retrieved patient_id from session: {patient_id}")
+
+    conn = get_db_connection()
+    if patient_id:
+        try:
+            for symptom in user_symptoms:
+                conn.execute("INSERT INTO patient_symptoms (patient_id, symptom_name) VALUES (?, ?)", (patient_id, symptom))
+            conn.commit()
+        except Exception as e:
+            logging.error(f"Predict Route: Error saving symptoms: {e}")
+
+    disease_info = conn.execute('SELECT * FROM diseases WHERE name = ?', (prediction,)).fetchone()
+
+    if disease_info:
+        disease_id = disease_info['id']
+        description = disease_info['description']
+        meds_rows = conn.execute(
+            'SELECT name, dosage, dosage_mild, dosage_moderate, dosage_severe, min_age, contraindications FROM medicines WHERE disease_id = ?',
+            (disease_id,)
+        ).fetchall()
+
+        patient_profile = get_decrypted_patient_profile(conn, patient_id)
+        final_meds, warnings = evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity=severity)
+
+        prec_row = conn.execute('SELECT * FROM precautions WHERE disease_id = ?', (disease_id,)).fetchone()
+        precaution_list = []
+        if prec_row:
+            precaution_list = [prec_row['precaution_1'], prec_row['precaution_2'], prec_row['precaution_3'], prec_row['precaution_4']]
+
+        # Save consultation for doctor review & My Consultations history
+        try:
+            import json
+            meds_json = json.dumps([{'name': m['name'], 'dosage': m['dosage']} for m in final_meds])
+            symptoms_str = ", ".join(s.replace('_', ' ') for s in user_symptoms)
+            conn.execute(
+                "INSERT INTO consultations (patient_id, symptoms, predicted_disease, ai_medicines) VALUES (?, ?, ?, ?)",
+                (patient_id or 0, symptoms_str, prediction, meds_json)
+            )
+            conn.commit()
+        except Exception as e:
+            logging.error(f"Predict Route: Error saving consultation: {e}")
+
+        conn.close()
+        return render_template('result.html', disease=prediction, description=description, meds=final_meds, warnings=warnings, precautions=precaution_list)
+    else:
+        conn.close()
+        return render_template('result.html', disease=prediction, description="No detailed information available.", meds=[], warnings=[], precautions=[])
+
+
+SYMPTOM_SYNONYMS = {
+    'fever': 'high_fever',
+    'temperature': 'high_fever',
+    'cold': 'continuous_sneezing',
+    'sneeze': 'continuous_sneezing',
+    'sneezing': 'continuous_sneezing',
+    'rash': 'skin_rash',
+    'rashes': 'skin_rash',
+    'itch': 'itching',
+    'itchy': 'itching',
+    'vomit': 'vomiting',
+    'throw up': 'vomiting',
+    'tired': 'fatigue',
+    'weak': 'muscle_weakness',
+    'weakness': 'muscle_weakness',
+    'stomach ache': 'stomach_pain',
+    'belly pain': 'abdominal_pain',
+    'loose motion': 'diarrhoea',
+    'diarrhea': 'diarrhoea',
+    'dizzy': 'dizziness',
+    'pimples': 'pus_filled_pimples',
+    'acne': 'pus_filled_pimples',
+    'yellow skin': 'yellowish_skin',
+    'jaundice': 'yellowish_skin',
+    'breathing': 'breathlessness',
+    'shortness of breath': 'breathlessness',
+    'gas': 'passage_of_gases',
+    'urine burn': 'burning_micturition',
+    'burning urine': 'burning_micturition',
+    'blurred vision': 'blurred_and_distorted_vision',
+    'blurry': 'blurred_and_distorted_vision',
+    'throat': 'patches_in_throat',
+    'sore throat': 'patches_in_throat',
+}
+
+
+def extract_symptoms_from_text(text):
+    text_low = text.lower()
+    found = []
+    for s in symptoms_list:
+        readable = s.replace('_', ' ').strip()
+        if readable and readable in text_low and s not in found:
+            found.append(s)
+    for syn, target in SYMPTOM_SYNONYMS.items():
+        if syn in text_low and target in symptoms_list and target not in found:
+            found.append(target)
+    return found
 
 
 @app.route('/api/chat', methods=['POST'])
 def chat():
     if model is None or symptoms_list is None:
         load_resources()
-        
+
     try:
-        data = request.json
-        user_message = data.get('message', '')
-        
+        data = request.json or {}
+        user_message = (data.get('message') or '').strip()
+        reset_req = data.get('reset', False)
+
+        if reset_req:
+            session['chat_state'] = 'ASK_SYMPTOMS'
+            session['patient_data'] = {}
+            return {'response': "Chat reset! Describe your symptoms (e.g., <i>fever, headache, cough</i>) or ask for hospitals, free aid, or medicine."}
+
         if not user_message:
-            return {'response': "Please say something."}
+            return {'response': "Please type or speak your symptoms or question."}
 
-        # Translate to English
-        translated_text = GoogleTranslator(source='auto', target='en').translate(user_message)
-        print(f"User (Translated): {translated_text}")
-        
+        # Translate to English (with safe fallback if offline or rate-limited)
+        try:
+            translated_text = GoogleTranslator(source='auto', target='en').translate(user_message) or user_message
+        except Exception as translate_err:
+            logging.warning(f"Translation fallback used: {translate_err}")
+            translated_text = user_message
 
-        # Global: Handle Greetings/Thanks
-        if 'thank' in translated_text.lower():
-            return {'response': "Welcome! If you have any doubt consult me."}
+        msg_low = translated_text.lower().strip()
 
-        # Initialize Session State
+        # 1. Emergency Red-Flag Detection
+        emergency_terms = ['chest pain', 'heart attack', 'unconscious', 'severe bleeding', 'cant breathe', "can't breathe", 'stroke', 'emergency']
+        if any(term in msg_low for term in emergency_terms):
+            return {
+                'response': (
+                    "<div class='alert alert-danger p-2 mb-2'><b>🚨 EMERGENCY ALERT:</b> Your symptoms may need immediate care!</div>"
+                    "• Call <b>108 / 112</b> Ambulance immediately.<br>"
+                    "• <a href='/pharmacies' class='btn btn-sm btn-danger mt-2'>🏥 Find Nearest Hospital Now</a>"
+                )
+            }
+
+        # 2. Greetings & Thanks
+        if msg_low in ('hi', 'hello', 'hey', 'namaste', 'hii'):
+            session['chat_state'] = 'ASK_SYMPTOMS'
+            return {
+                'response': (
+                    "Hello! I am <b>MedBot AI</b> 🩺. Tell me your symptoms (e.g., <i>fever, cough, skin rash</i>) for instant advice, "
+                    "or say <b>register</b> to save your patient details first."
+                )
+            }
+        if 'thank' in msg_low:
+            return {'response': "You're welcome! Stay healthy. Ask me anytime if you need help."}
+
+        # 3. Direct Navigation / Service Intents
+        if any(k in msg_low for k in ['free aid', 'poor', 'bpl', 'ration card', 'aarogyasri', 'ayushman', 'charity']):
+            return {
+                'response': (
+                    "🤝 <b>Free Hospital Aid (₹0)</b> is available for BPL / White Ration Card / Ayushman Bharat &amp; village patients across all states.<br>"
+                    "<a href='/free_aid' class='btn btn-sm btn-success mt-2'>Apply for Free Hospital Aid →</a>"
+                )
+            }
+        if any(k in msg_low for k in ['nearby hospital', 'hospital', 'pharmacy', 'medical store', 'location', 'medchal']):
+            return {
+                'response': (
+                    "📍 You can view <b>Live Nearby Hospitals &amp; Pharmacies</b> with Google Maps directions on our live map.<br>"
+                    "<a href='/pharmacies' class='btn btn-sm btn-primary mt-2'>Open Live Hospital &amp; Pharmacy Map →</a>"
+                )
+            }
+        if any(k in msg_low for k in ['buy medicine', 'order medicine', 'buy online', 'jan aushadhi']):
+            return {
+                'response': (
+                    "🛒 Order medicines online with UPI QR, Card, or NetBanking, or check low-cost Jan Aushadhi generics.<br>"
+                    "<a href='/buy_medicine' class='btn btn-sm btn-primary mt-2'>🛒 Buy Medicines Online →</a>"
+                )
+            }
+        if any(k in msg_low for k in ['doctor', 'appointment', 'video call', 'telemedicine', 'consult']):
+            return {
+                'response': (
+                    "📹 Book a live <b>Doctor Video Consultation</b> (with UPI QR / Card / NetBanking payment) here:<br>"
+                    "<a href='/appointments' class='btn btn-sm btn-primary mt-2'>Book Doctor Video Call →</a>"
+                )
+            }
+
+        # 4. Optional Registration Flow (only if user explicitly starts it)
         if 'chat_state' not in session:
-            session['chat_state'] = 'INIT'
-
+            session['chat_state'] = 'ASK_SYMPTOMS'
             session['patient_data'] = {}
 
         state = session['chat_state']
-        response_text = ""
-        
-        # State Machine
-        if state == 'INIT':
-            response_text = "Hello! I am your AI Medical Assistant. Before we start, may I have your registration details? (Say 'Yes' to register or 'No' to skip)"
-            session['chat_state'] = 'CONFIRM_REG'
-            
-        elif state == 'CONFIRM_REG':
-            if 'yes' in translated_text.lower():
-                response_text = "Great. What is your full name?"
-                session['chat_state'] = 'ASK_NAME'
-            else:
-                response_text = "Okay, skipping registration. Please describe your symptoms."
-                session['chat_state'] = 'ASK_SYMPTOMS'
-                
-        elif state == 'ASK_NAME':
+
+        if msg_low in ('register', 'yes register', 'start registration'):
+            session['chat_state'] = 'ASK_NAME'
+            session['patient_data'] = {}
+            return {'response': "Sure! Let's register you. What is your <b>full name</b>?"}
+
+        if state == 'ASK_NAME':
             session['patient_data']['name'] = translated_text
-            response_text = f"Thanks {translated_text}. How old are you?"
             session['chat_state'] = 'ASK_AGE'
-            
+            return {'response': f"Thanks {translated_text}. How old are you?"}
         elif state == 'ASK_AGE':
             session['patient_data']['age'] = translated_text
-            response_text = "Got it. What is your gender?"
             session['chat_state'] = 'ASK_GENDER'
-            
+            return {'response': "Got it. What is your gender?"}
         elif state == 'ASK_GENDER':
             session['patient_data']['gender'] = translated_text
-            response_text = "Where do you live (Address)?"
             session['chat_state'] = 'ASK_ADDRESS'
-            
+            return {'response': "Which village / city do you live in?"}
         elif state == 'ASK_ADDRESS':
             session['patient_data']['address'] = translated_text
-            response_text = "What is your phone number?"
             session['chat_state'] = 'ASK_PHONE'
-            
+            return {'response': "What is your phone number?"}
         elif state == 'ASK_PHONE':
             session['patient_data']['phone'] = translated_text
-            response_text = "Registration complete. Now, please describe your symptoms."
             session['chat_state'] = 'ASK_SYMPTOMS'
-            
-        elif state == 'ASK_SYMPTOMS':
-            # Extract Symptoms
-            found_symptoms = []
-            readable_symptoms = {s.replace('_', ' '): s for s in symptoms_list}
-            
-            for readable, original in readable_symptoms.items():
-                if readable in translated_text.lower():
-                    found_symptoms.append(original)
-                
-            if not found_symptoms:
-                return {
-                    'response': f"I understood: '{translated_text}', but I couldn't identify specific symptoms. Please try again (e.g., 'fever', 'headache').",
-                    'found_symptoms': []
-                }
-                
-            # Predict
-            input_vector = np.zeros(len(symptoms_list))
-            for symptom in found_symptoms:
-                index = symptoms_list.index(symptom)
-                input_vector[index] = 1
-                
-            input_df = pd.DataFrame([input_vector], columns=symptoms_list)
-            prediction = model.predict(input_df)[0]
-            
-            # DB Lookup
-            conn = get_db_connection()
-            disease_info = conn.execute('SELECT * FROM diseases WHERE name = ?', (prediction,)).fetchone()
-            
-            response_text = f"Based on your symptoms, you might have **{prediction}**."
-            
-            if disease_info:
-                # Fetch medicines with details
-                meds_rows = conn.execute('SELECT name, dosage, min_age, contraindications FROM medicines WHERE disease_id = ?', (disease_info['id'],)).fetchall()
-                
-                patient_profile = None
-                if patient_id:
-                     patient_profile = conn.execute('SELECT age, allergies FROM patient_profile WHERE patient_id = ?', (patient_id,)).fetchone()
-                
-                final_meds = []
-                warnings = []
-                
-                for row in meds_rows:
-                    med_name = row['name']
-                    dosage = row['dosage']
-                    min_age = row['min_age']
-                    contra = row['contraindications']
-                    is_safe = True
-                    reason = ""
-                    
-                    if patient_profile:
-                        # Age Check
-                        try:
-                            patient_age = int(patient_profile['age'])
-                            if patient_age < min_age:
-                                is_safe = False
-                                reason = f"Not recommended for age < {min_age}"
-                        except:
-                            pass # Handle age parsing error
-                            
-                        # Allergy Check
-                        if patient_profile['allergies'] and med_name.lower() in patient_profile['allergies'].lower():
-                             is_safe = False
-                             reason = f"Allergic to {med_name}"
-                             
-                    if is_safe:
-                        # Fetch Side Effects
-                        # Case-insensitive match using LIKE
-                        side_effects_rows = conn.execute('SELECT side_effect, risk_level FROM side_effects WHERE medicine_name LIKE ?', ( med_name.strip(),)).fetchall()
-                        
-                        med_side_effects = []
-                        high_risk_found = False
-                        
-                        high_risk_count = 0
-                        moderate_risk_count = 0
-                        
-                        for se_row in side_effects_rows:
-                            effect = se_row['side_effect']
-                            risk = se_row['risk_level']
-                            
-                            # Risk Logic: Check conflict with patient history
-                            risk_warning = ""
-                            if patient_profile:
-                                if patient_profile['allergies'] and effect.lower() in patient_profile['allergies'].lower(): # Simple keyword match
-                                    risk_warning = " (Risk: High - Matches Allergy)"
-                                    high_risk_found = True
-                                elif patient_profile['medical_history'] and effect.lower() in patient_profile['medical_history'].lower():
-                                    risk_warning = " (Risk: High - Matches History)"
-                                    high_risk_found = True
-                                elif risk.lower() == 'high':
-                                     risk_warning = " (Risk: High)"
-                            
-                            if risk.lower() == 'high':
-                                high_risk_count += 1
-                            elif risk.lower() == 'moderate':
-                                moderate_risk_count += 1
-                            
-                            med_side_effects.append({'effect': effect, 'risk': risk, 'warning': risk_warning})
+            return {'response': "Registration saved! Now describe your <b>symptoms</b> (e.g., <i>high fever, headache, cough</i>)."}
 
-                        # Calculate Aggregate Risk
-                        aggregate_risk = "Low"
-                        if high_risk_found:
-                            aggregate_risk = "High"
-                        elif high_risk_count > 0:
-                             # If more than 1 high risk side effect or specific high risk condition
-                             if high_risk_count > 1:
-                                 aggregate_risk = "High"
-                             else:
-                                 aggregate_risk = "Medium"
-                        elif moderate_risk_count > 2:
-                            aggregate_risk = "Medium"
-                            
-                        # If unknown/logic gaps, default to low unless proven otherwise
+        # 5. Smart Symptom Extraction & Diagnosis
+        found_symptoms = extract_symptoms_from_text(translated_text)
+        if not found_symptoms:
+            return {
+                'response': (
+                    f"I understood: '<i>{translated_text}</i>', but couldn't match a specific symptom.<br>"
+                    "Try typing symptoms like <b>fever, headache, cough, skin rash, itching, stomach pain, vomiting</b> — "
+                    "or use the quick buttons below."
+                ),
+                'found_symptoms': []
+            }
 
-                        final_meds.append({
-                            'name': med_name, 
-                            'dosage': dosage, 
-                            'contraindications': contra, 
-                            'is_safe': is_safe,
-                            'side_effects': med_side_effects,
-                            'high_risk': high_risk_found,
-                            'aggregate_risk': aggregate_risk
-                        })
-                    else:
-                        final_meds.append({'name': med_name, 'dosage': dosage, 'contraindications': contra, 'is_safe': is_safe})
-                        warnings.append(f"{med_name}: {reason}")
-                
-                # Check for Medicine Interactions
-                with open("debug_log.txt", "a") as f:
-                    f.write(f"DEBUG: final_meds length: {len(final_meds)}\n")
-                    for fm in final_meds:
-                        f.write(f"DEBUG: med: {fm['name']}\n")
+        input_vector = np.zeros(len(symptoms_list))
+        for symptom in found_symptoms:
+            input_vector[symptoms_list.index(symptom)] = 1
 
-                if len(final_meds) > 1:
-                    interaction_rows = conn.execute('SELECT medicine_1, medicine_2, risk_level FROM medicine_interactions').fetchall()
-                    # Create a quick lookup set or just iterate (dataset is small)
-                    # Let's simple iterate for now
-                    for i in range(len(final_meds)):
-                        for j in range(i + 1, len(final_meds)):
-                            m1 = final_meds[i]['name']
-                            m2 = final_meds[j]['name']
-                            
-                            m1_clean = m1.strip()
-                            m2_clean = m2.strip()
-                            
-                            with open("debug_log.txt", "a") as f:
-                                f.write(f"Comparing '{m1_clean}' and '{m2_clean}'\n")
-                            
-                            for row in interaction_rows:
-                                db_m1 = row['medicine_1'].strip()
-                                db_m2 = row['medicine_2'].strip()
-                                risk = row['risk_level']
-                                
-                                # Check both directions
-                                if (m1_clean.lower() == db_m1.lower() and m2_clean.lower() == db_m2.lower()) or \
-                                   (m1_clean.lower() == db_m2.lower() and m2_clean.lower() == db_m1.lower()):
-                                    with open("debug_log.txt", "a") as f:
-                                        f.write(f"MATCH FOUND: {m1_clean} + {m2_clean}\n")
-                                    warnings.append(f"⚠️ Interaction Warning: {m1_clean} + {m2_clean} -> {risk}")
+        input_df = pd.DataFrame([input_vector], columns=symptoms_list)
+        prediction = model.predict(input_df)[0]
 
+        conn = get_db_connection()
+        disease_info = conn.execute('SELECT * FROM diseases WHERE name = ?', (prediction,)).fetchone()
 
-                if final_meds:
-                    response_text += "<br><br><b>Recommended Medicines:</b><ul>"
-                    for m in final_meds:
-                        response_text += f"<li>{m['name']} - {m['dosage']}</li>"
-                    response_text += "</ul>"
-                
-                if warnings:
-                    response_text += "<br><br><b>Warnings:</b><ul>"
-                    for w in warnings:
-                         response_text += f"<li style='color:red'>{w}</li>"
-                    response_text += "</ul>"
-                    
-                prec_row = conn.execute('SELECT * FROM precautions WHERE disease_id = ?', (disease_info['id'],)).fetchone()
-                if prec_row:
-                     precs = [p for p in [prec_row['precaution_1'], prec_row['precaution_2'], prec_row['precaution_3'], prec_row['precaution_4']] if p]
-                     if precs:
-                         response_text += f"<br><br><b>Precautions:</b> {', '.join(precs)}"
-            
-            # Save Patient Data
-            p_data = session.get('patient_data', {})
-            patient_id = session.get('patient_id', 0)
-            
-            if p_data:
-                try:
-                    cur = conn.cursor()
-                    cur.execute("INSERT INTO patients (name, age, gender, address, phone, disease) VALUES (?, ?, ?, ?, ?, ?)",
-                                 (p_data.get('name'), p_data.get('age'), p_data.get('gender'), p_data.get('address'), p_data.get('phone'), prediction))
-                    patient_id = cur.lastrowid
-                    print("Patient data saved.")
-                except Exception as e:
-                    print(f"DB Error: {e}")
+        detected_str = ", ".join(s.replace('_', ' ') for s in found_symptoms)
+        response_text = f"<b>Detected Symptoms:</b> {detected_str}<br><b>Possible Condition:</b> <span class='text-danger fw-bold'>{prediction}</span>"
+        patient_id = session.get('patient_id')
+        final_meds = []
+        warnings = []
 
-            # Always Save Consultation for Doctor Review
+        if disease_info:
+            meds_rows = conn.execute(
+                'SELECT name, dosage, dosage_mild, dosage_moderate, dosage_severe, min_age, contraindications FROM medicines WHERE disease_id = ?',
+                (disease_info['id'],)
+            ).fetchall()
+
+            patient_profile = get_decrypted_patient_profile(conn, patient_id)
+            final_meds, warnings = evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='moderate')
+
+            if final_meds:
+                response_text += "<br><br><b>💊 Recommended Medicines:</b><ul class='ps-3 mb-2'>"
+                for m in final_meds:
+                    response_text += (
+                        f"<li><b>{m['name']}</b> — {m['dosage']}<br>"
+                        f"<small class='text-success'>Jan Aushadhi: ~₹{m['generic_price']} • {m['visual_schedule']}</small><br>"
+                        f"<a href='/buy_medicine?medicine={m['name']}' class='badge bg-primary text-decoration-none'>🛒 Buy Online</a> "
+                        f"<a href='/pharmacies?medicine={m['name']}' class='badge bg-secondary text-decoration-none'>📍 Stock</a>"
+                        f"</li>"
+                    )
+                response_text += "</ul>"
+
+            if warnings:
+                response_text += "<b>⚠️ Warnings:</b><ul class='ps-3 mb-2'>"
+                for w in warnings:
+                    response_text += f"<li class='text-danger'>{w}</li>"
+                response_text += "</ul>"
+
+            prec_row = conn.execute('SELECT * FROM precautions WHERE disease_id = ?', (disease_info['id'],)).fetchone()
+            if prec_row:
+                precs = [p for p in [prec_row['precaution_1'], prec_row['precaution_2'], prec_row['precaution_3'], prec_row['precaution_4']] if p]
+                if precs:
+                    response_text += f"<b>🛡️ Precautions:</b> {', '.join(precs)}<br>"
+
+        # Save Patient Data if registered in chat
+        p_data = session.get('patient_data', {})
+        if not patient_id:
+            patient_id = 0
+        if p_data:
             try:
-                import json
-                meds_json = json.dumps(final_meds)
-                symptoms_str = ", ".join(user_symptoms)
-                print(f"DEBUG: Attempting to save consultation for patient {patient_id}", flush=True)
-                conn.execute("INSERT INTO consultations (patient_id, symptoms, predicted_disease, ai_medicines) VALUES (?, ?, ?, ?)",
-                             (patient_id, symptoms_str, prediction, meds_json))
-                conn.commit()
-                print("DEBUG: Consultation saved successfully.", flush=True)
+                cur = conn.cursor()
+                cur.execute(
+                    "INSERT INTO patients (name, age, gender, address, phone, disease) VALUES (?, ?, ?, ?, ?, ?)",
+                    (p_data.get('name'), p_data.get('age'), p_data.get('gender'), p_data.get('address'), p_data.get('phone'), prediction)
+                )
+                patient_id = cur.lastrowid
             except Exception as e:
-                 print(f"DEBUG: DB Consultation Error: {e}", flush=True)
-            
-            conn.close()
-            
-            # Reset State
-            session['chat_state'] = 'INIT'
-            session['patient_data'] = {}
-            response_text += "<br><br><i>Consult a doctor for verification.</i>"
-        
-        return {
-            'response': response_text,
-            'disease': 'N/A'
-        }
-        
+                logging.error(f"DB Error saving patient: {e}")
+
+        try:
+            import json
+            meds_json = json.dumps([{'name': m['name'], 'dosage': m['dosage']} for m in final_meds])
+            conn.execute(
+                "INSERT INTO consultations (patient_id, symptoms, predicted_disease, ai_medicines) VALUES (?, ?, ?, ?)",
+                (patient_id, detected_str, prediction, meds_json)
+            )
+            conn.commit()
+        except Exception as e:
+            logging.error(f"DB Consultation Error: {e}")
+
+        conn.close()
+        session['chat_state'] = 'ASK_SYMPTOMS'
+        session['patient_data'] = {}
+        response_text += (
+            "<div class='mt-2 d-flex flex-wrap gap-1'>"
+            "<a href='/appointments' class='btn btn-sm btn-outline-primary py-0'>📹 Book Doctor</a>"
+            f"<a href='/free_aid?disease={prediction}' class='btn btn-sm btn-outline-success py-0'>🤝 Free BPL Aid</a>"
+            "</div>"
+        )
+
+        return {'response': response_text, 'disease': prediction}
+
     except Exception as e:
-        print(f"Error: {e}")
-        return {'response': "Sorry, I encountered an error."}
+        logging.error(f"Chat Error: {e}")
+        return {'response': "Sorry, I encountered an error. Please try again."}
+
+def _handle_user_registration(role, redirect_endpoint):
+    username = request.form.get('username', '').strip()
+    password = request.form.get('password', '')
+    confirm = request.form.get('confirm_password', '')
+
+    if not username or not password:
+        flash('Username and password are required.', 'danger')
+        return redirect(url_for(redirect_endpoint))
+
+    if password != confirm:
+        flash('Passwords do not match.', 'danger')
+        return redirect(url_for(redirect_endpoint))
+
+    conn = get_db_connection()
+    try:
+        hashed_pw = generate_password_hash(password)
+        conn.execute("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", (username, hashed_pw, role))
+        conn.commit()
+        flash(f'{role.capitalize()} registration successful! Please login.', 'success')
+        return redirect(url_for('login'))
+    except sqlite3.IntegrityError:
+        flash('Username already exists.', 'danger')
+    except Exception as e:
+        flash(f'Error: {e}', 'danger')
+    finally:
+        conn.close()
+    return redirect(url_for(redirect_endpoint))
+
 
 @app.route('/register', methods=['GET', 'POST'])
 def register():
     if request.method == 'POST':
-        username = request.form['username']
-        password = request.form['password']
-        confirm = request.form['confirm_password']
-        
-        if password != confirm:
-            flash('Passwords do not match', 'danger')
-            return redirect(url_for('register'))
-            
-        conn = get_db_connection()
-        try:
-            hashed_pw = generate_password_hash(password)
-            conn.execute("INSERT INTO users (username, password, role) VALUES (?, ?, ?)", (username, hashed_pw, 'patient'))
-            conn.commit()
-            flash('Registration successful! Please login.', 'success')
-            return redirect(url_for('login'))
-        except sqlite3.IntegrityError:
-            flash('Username already exists.', 'danger')
-        except Exception as e:
-            flash(f'Error: {e}', 'danger')
-        finally:
-            conn.close()
-            
+        return _handle_user_registration('patient', 'register')
     return render_template('register.html')
+
+
+@app.route('/admin/register', methods=['GET', 'POST'])
+def admin_register():
+    if request.method == 'POST':
+        selected_role = request.form.get('role', 'admin')
+        if selected_role not in ('admin', 'doctor'):
+            selected_role = 'admin'
+        return _handle_user_registration(selected_role, 'admin_register')
+    return render_template('admin_register.html')
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
@@ -584,7 +975,8 @@ def login():
             session['user_id'] = user['id']
             session['username'] = user['username']
             session['role'] = user['role']
-            session['admin_logged_in'] = True # Legacy support
+            session['admin_logged_in'] = user['role'] in ['admin', 'doctor']
+            session.pop('patient_id', None)
             
             # Load Linked Patient Profile
             profile = conn.execute('SELECT patient_id FROM patient_profile WHERE user_id = ?', (user['id'],)).fetchone()
@@ -655,17 +1047,25 @@ def add_vitals():
 @login_required
 def appointments():
     conn = get_db_connection()
+    ensure_payment_tables(conn)
     user_role = session.get('role')
     patient_id = session.get('patient_id')
     
     if user_role == 'doctor' or user_role == 'admin':
         # Doctors see all appointments
-        apps = conn.execute('SELECT a.*, p.name as patient_name FROM appointments a LEFT JOIN patient_profile pp ON a.patient_id = pp.patient_id LEFT JOIN patients p ON p.id = pp.patient_id ORDER BY appointment_time ASC').fetchall() # Note: Join specific to your schema, assuming linking
+        apps = conn.execute('''
+            SELECT a.*, COALESCE(u.username, 'Patient #' || a.patient_id) as patient_name
+            FROM appointments a
+            LEFT JOIN patient_profile pp ON a.patient_id = pp.patient_id
+            LEFT JOIN users u ON pp.user_id = u.id
+            ORDER BY appointment_time ASC
+        ''').fetchall()
     else:
         # Patients see their own
         if not patient_id:
-             flash('Please create a profile first.', 'warning')
-             return redirect(url_for('profile'))
+            conn.close()
+            flash('Please create a profile first.', 'warning')
+            return redirect(url_for('profile'))
         apps = conn.execute('SELECT * FROM appointments WHERE patient_id = ? ORDER BY appointment_time ASC', (patient_id,)).fetchall()
 
     conn.close()
@@ -680,24 +1080,91 @@ def book_appointment():
          return redirect(url_for('profile'))
 
     date_time = request.form.get('appointment_time') # Format: 2023-10-27T14:30
-    doctor = "Dr. Amit Sharma" # Hardcoded for now or fetch from select
+    doctor = request.form.get('doctor') or "Dr. Amit Sharma (General Physician)"
+    consultation_fee = float(request.form.get('consultation_fee', 199))
+    payment_method = request.form.get('payment_method', 'UPI')
+    reason = request.form.get('reason', '').strip()
+    language = request.form.get('language', 'English').strip()
 
     # Generate Jitsi Link
     import time
     timestamp = int(time.time())
-    meeting_link = f"https://meet.jit.si/Samvada_Consultation_{patient_id}_{timestamp}"
+    meeting_link = f"https://meet.jit.si/MedAI_Consultation_{patient_id}_{timestamp}"
 
     conn = get_db_connection()
     try:
-        conn.execute("INSERT INTO appointments (patient_id, doctor_name, appointment_time, meeting_link) VALUES (?, ?, ?, ?)",
-                     (patient_id, doctor, date_time, meeting_link))
+        ensure_payment_tables(conn)
+        payer_name = session.get('username', f'Patient #{patient_id}')
+        txn_id = record_payment(conn, session.get('user_id', 0), f'Doctor Consultation ({doctor})', consultation_fee, payment_method, status='Pending', payer_name=payer_name)
+        conn.execute(
+            """INSERT INTO appointments (patient_id, doctor_name, appointment_time, meeting_link, payment_amount, payment_method, payment_status, transaction_id, reason, language)
+               VALUES (?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?)""",
+            (patient_id, doctor, date_time, meeting_link, consultation_fee, payment_method, txn_id, reason, language)
+        )
         conn.commit()
-        flash('Appointment booked successfully!', 'success')
+        return redirect(url_for('pay_qr', txn_id=txn_id))
     except Exception as e:
         flash(f'Error booking appointment: {e}', 'danger')
     finally:
         conn.close()
         
+    return redirect(url_for('appointments'))
+
+
+@app.route('/appointments/video/<int:id>', methods=['GET', 'POST'])
+@login_required
+def video_room(id):
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+    appt = conn.execute('SELECT * FROM appointments WHERE id = ?', (id,)).fetchone()
+    if not appt:
+        conn.close()
+        flash('Appointment not found.', 'danger')
+        return redirect(url_for('appointments'))
+
+    role = session.get('role', 'patient')
+    patient_id = session.get('patient_id')
+    if role not in ('admin', 'doctor') and appt['patient_id'] != patient_id:
+        conn.close()
+        abort(403)
+
+    if appt['payment_status'] != 'Paid':
+        conn.close()
+        flash('Please complete consultation payment before joining the video room.', 'warning')
+        if appt['transaction_id']:
+            return redirect(url_for('pay_qr', txn_id=appt['transaction_id']))
+        return redirect(url_for('appointments'))
+
+    if request.method == 'POST' and role in ('admin', 'doctor'):
+        rx = request.form.get('doctor_prescription', '').strip()
+        new_status = request.form.get('status', appt['status'])
+        conn.execute('UPDATE appointments SET doctor_prescription = ?, status = ? WHERE id = ?', (rx, new_status, id))
+        conn.commit()
+        flash('Live consultation notes & e-prescription saved!', 'success')
+        appt = conn.execute('SELECT * FROM appointments WHERE id = ?', (id,)).fetchone()
+
+    latest_vitals = conn.execute(
+        'SELECT * FROM patient_vitals WHERE patient_id = ? ORDER BY timestamp DESC LIMIT 1',
+        (appt['patient_id'],)
+    ).fetchone()
+    conn.close()
+
+    room_name = appt['meeting_link'].rstrip('/').split('/')[-1]
+    return render_template('video_room.html', appt=appt, room_name=room_name, vitals=latest_vitals, role=role)
+
+
+@app.route('/appointments/cancel/<int:id>', methods=['POST'])
+@login_required
+def cancel_appointment(id):
+    conn = get_db_connection()
+    appt = conn.execute('SELECT * FROM appointments WHERE id = ?', (id,)).fetchone()
+    if appt:
+        role = session.get('role', 'patient')
+        if role in ('admin', 'doctor') or appt['patient_id'] == session.get('patient_id'):
+            conn.execute("UPDATE appointments SET status = 'Cancelled' WHERE id = ?", (id,))
+            conn.commit()
+            flash('Appointment cancelled.', 'info')
+    conn.close()
     return redirect(url_for('appointments'))
 
 @app.route('/pharmacies')
@@ -733,15 +1200,133 @@ def logout():
 @login_required
 @role_required(['admin', 'doctor'])
 def admin():
-    # Helper to check permissions inside template if needed
-    # (Though logic is handled by route fetch usually)
-    
     conn = get_db_connection()
+    ensure_aid_table(conn)
     diseases = conn.execute('SELECT * FROM diseases').fetchall()
     patients = conn.execute('SELECT * FROM patients ORDER BY timestamp DESC LIMIT 20').fetchall()
     consultations = conn.execute('SELECT * FROM consultations ORDER BY timestamp DESC LIMIT 20').fetchall()
+    aid_requests = conn.execute('SELECT * FROM hospital_aid_requests ORDER BY timestamp DESC LIMIT 30').fetchall()
     conn.close()
-    return render_template('admin.html', diseases=diseases, patients=patients, consultations=consultations)
+    return render_template('admin.html', diseases=diseases, patients=patients, consultations=consultations, aid_requests=aid_requests)
+
+
+@app.route('/free_aid', methods=['GET', 'POST'])
+def free_aid():
+    conn = get_db_connection()
+    ensure_aid_table(conn)
+
+    if request.method == 'POST':
+        patient_name = request.form.get('patient_name', '').strip() or session.get('username') or 'Village Patient'
+        state = request.form.get('state', '').strip() or 'All India'
+        village = request.form.get('village', '').strip() or 'Rural Area'
+        phone = request.form.get('phone', '').strip()
+        card_type = request.form.get('card_type', 'BPL / Ration Card')
+        disease = request.form.get('disease', '').strip() or 'General Consultation'
+        hospital_name = request.form.get('hospital_name', '').strip() or 'Nearest Govt / Partner Hospital'
+        user_id = session.get('user_id', 0)
+
+        conn.execute(
+            '''INSERT INTO hospital_aid_requests
+               (user_id, patient_name, state, village, phone, card_type, disease, hospital_name, status)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending')''',
+            (user_id, patient_name, state, village, phone, card_type, disease, hospital_name)
+        )
+        conn.commit()
+        conn.close()
+        flash('Free Hospital Aid request submitted! A partner hospital will issue your Free Aid Token shortly.', 'success')
+        return redirect(url_for('free_aid'))
+
+    user_id = session.get('user_id')
+    if user_id:
+        requests_list = conn.execute(
+            'SELECT * FROM hospital_aid_requests WHERE user_id = ? ORDER BY timestamp DESC',
+            (user_id,)
+        ).fetchall()
+    else:
+        requests_list = conn.execute(
+            'SELECT * FROM hospital_aid_requests ORDER BY timestamp DESC LIMIT 10'
+        ).fetchall()
+    conn.close()
+    prefill_disease = request.args.get('disease', '')
+    return render_template('free_aid.html', aid_requests=requests_list, prefill_disease=prefill_disease)
+
+
+@app.route('/free_aid/edit/<int:id>', methods=['POST'])
+def edit_free_aid(id):
+    conn = get_db_connection()
+    ensure_aid_table(conn)
+    row = conn.execute('SELECT * FROM hospital_aid_requests WHERE id = ?', (id,)).fetchone()
+    if not row:
+        conn.close()
+        flash('Aid request not found.', 'danger')
+        return redirect(url_for('free_aid'))
+
+    user_id = session.get('user_id', 0)
+    is_staff = session.get('role') in ['admin', 'doctor']
+    if not is_staff and row['user_id'] not in (0, user_id):
+        conn.close()
+        abort(403)
+
+    patient_name = request.form.get('patient_name', '').strip() or row['patient_name']
+    state = request.form.get('state', '').strip() or row['state']
+    village = request.form.get('village', '').strip() or row['village']
+    phone = request.form.get('phone', '').strip()
+    card_type = request.form.get('card_type', '').strip() or row['card_type']
+    disease = request.form.get('disease', '').strip() or row['disease']
+    hospital_name = request.form.get('hospital_name', '').strip() or row['hospital_name']
+
+    conn.execute(
+        '''UPDATE hospital_aid_requests
+           SET patient_name=?, state=?, village=?, phone=?, card_type=?, disease=?, hospital_name=?
+           WHERE id=?''',
+        (patient_name, state, village, phone, card_type, disease, hospital_name, id)
+    )
+    conn.commit()
+    conn.close()
+    flash('Aid request updated successfully!', 'success')
+    return redirect(url_for('free_aid'))
+
+
+@app.route('/free_aid/delete/<int:id>', methods=['POST'])
+def delete_free_aid(id):
+    conn = get_db_connection()
+    ensure_aid_table(conn)
+    row = conn.execute('SELECT * FROM hospital_aid_requests WHERE id = ?', (id,)).fetchone()
+    if not row:
+        conn.close()
+        flash('Aid request not found.', 'danger')
+        return redirect(url_for('free_aid'))
+
+    user_id = session.get('user_id', 0)
+    is_staff = session.get('role') in ['admin', 'doctor']
+    if not is_staff and row['user_id'] not in (0, user_id):
+        conn.close()
+        abort(403)
+
+    conn.execute('DELETE FROM hospital_aid_requests WHERE id = ?', (id,))
+    conn.commit()
+    conn.close()
+    flash('Aid request deleted.', 'info')
+    return redirect(url_for('free_aid'))
+
+
+@app.route('/admin/aid/<int:id>/<action>', methods=['POST'])
+@login_required
+@role_required(['admin', 'doctor'])
+def handle_aid_request(id, action):
+    conn = get_db_connection()
+    ensure_aid_table(conn)
+    if action == 'approve':
+        import random
+        token = f"AID-2026-{1000 + id}-{random.randint(10, 99)}"
+        conn.execute("UPDATE hospital_aid_requests SET status = 'Approved', aid_token = ? WHERE id = ?", (token, id))
+        flash(f'Approved Free Aid Request #{id}. Token issued: {token}', 'success')
+    elif action == 'decline':
+        conn.execute("UPDATE hospital_aid_requests SET status = 'Declined' WHERE id = ?", (id,))
+        flash(f'Declined Free Aid Request #{id}.', 'info')
+    conn.commit()
+    conn.close()
+    return redirect(url_for('admin'))
 
 @app.route('/admin/consultation/<int:id>', methods=['GET', 'POST'])
 @login_required
@@ -845,12 +1430,19 @@ def profile():
             conn.close()
         return redirect(url_for('index'))
     
-    return render_template('profile.html')
+    existing_profile = None
+    patient_id = session.get('patient_id')
+    if patient_id:
+        conn = get_db_connection()
+        existing_profile = get_decrypted_patient_profile(conn, patient_id)
+        conn.close()
+
+    return render_template('profile.html', profile=existing_profile)
 
 @app.route('/add_disease', methods=['POST'])
+@login_required
+@role_required(['admin', 'doctor'])
 def add_disease():
-    if not session.get('admin_logged_in'):
-        return redirect(url_for('login'))
         
     name = request.form['name']
     description = request.form['description']
@@ -962,7 +1554,7 @@ def reminders():
     
     conn = get_db_connection()
     # Fetch user's reminders
-    reminders = conn.execute("SELECT * FROM reminders WHERE patient_id = ?", (patient_id,)).fetchall()
+    reminders = conn.execute("SELECT * FROM reminders WHERE patient_id = ? ORDER BY reminder_time ASC", (patient_id,)).fetchall()
     
     # Fetch medicines for dropdown
     meds = conn.execute("SELECT DISTINCT name FROM medicines ORDER BY name").fetchall()
@@ -1036,4 +1628,14 @@ if __name__ == '__main__':
     print("Local access: http://127.0.0.1:5001")
     print("Network access: http://192.168.0.110:5001 (or use your machine's IP)")
     app.run(host='0.0.0.0', port=5001, debug=True)
+else:
+    # Ensure models and DB tables are ready under Gunicorn (e.g. Render)
+    load_resources()
+    try:
+        _conn = get_db_connection()
+        ensure_payment_tables(_conn)
+        ensure_aid_table(_conn)
+        _conn.close()
+    except Exception as _e:
+        logging.error(f"Startup DB init error: {_e}")
 

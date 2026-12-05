@@ -20,20 +20,49 @@
                     <div class="d-flex justify-content-between">
                         <div>
                             <h5 class="card-title">{{ app['doctor_name'] }}</h5>
+                            {% if role in ['doctor', 'admin'] and app['patient_name'] %}
+                            <p class="mb-1 small text-primary fw-semibold">Patient: {{ app['patient_name'] }}</p>
+                            {% endif %}
                             <h6 class="card-subtitle mb-2 text-muted">
-                                {{ app['appointment_time'].replace('T', ' ') }}
+                                📅 {{ app['appointment_time'].replace('T', ' ') }}
+                                {% if app['language'] %} • 🌐 {{ app['language'] }}{% endif %}
                             </h6>
+                            {% if app['reason'] %}
+                            <p class="small text-secondary mb-1">🩺 {{ app['reason'] }}</p>
+                            {% endif %}
                             <p class="card-text">
                                 <span class="badge bg-info text-dark">Status: {{ app['status'] }}</span>
+                                {% if app['payment_status'] == 'Paid' %}
+                                <span class="badge bg-success ms-1">✅ Paid ₹{{ app['payment_amount']|int }} ({{ app['payment_method'] }})</span>
+                                {% if app['transaction_id'] %}
+                                <a href="/receipt/{{ app['transaction_id'] }}" class="btn btn-sm btn-outline-success ms-1 py-0">🧾 Receipt</a>
+                                {% endif %}
+                                {% elif app['payment_status'] == 'Pending' and app['transaction_id'] %}
+                                <a href="/pay/{{ app['transaction_id'] }}" class="btn btn-sm btn-warning ms-1 py-0">📱 Scan QR &amp; Pay</a>
+                                {% endif %}
                             </p>
                         </div>
                         <div class="text-end">
-                            <a href="{{ app['meeting_link'] }}" target="_blank" class="btn btn-success btn-lg">
-                                📹 Join Video Call
+                            {% if app['status'] == 'Cancelled' %}
+                            <span class="badge bg-secondary">Cancelled</span>
+                            {% elif app['payment_status'] == 'Paid' %}
+                            <a href="/appointments/video/{{ app['id'] }}" class="btn btn-success">
+                                📹 Enter Video Room
                             </a>
                             <div class="mt-2">
-                                <small class="text-muted">Powered by Jitsi Meet</small>
+                                <small class="text-muted">Live Video + E-Prescription</small>
                             </div>
+                            {% else %}
+                            <span class="badge bg-warning text-dark d-block mb-2">Payment Required</span>
+                            {% if app['transaction_id'] %}
+                            <a href="/pay/{{ app['transaction_id'] }}" class="btn btn-primary btn-sm mb-1">
+                                💳 Complete Payment
+                            </a>
+                            {% endif %}
+                            <form action="/appointments/cancel/{{ app['id'] }}" method="POST" class="d-inline">
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Cancel</button>
+                            </form>
+                            {% endif %}
                         </div>
                     </div>
                 </div>
@@ -64,18 +93,53 @@
                     <p class="text-muted">Select a suitable time for your video consultation.</p>
                     <div class="mb-3">
                         <label class="form-label">Doctor</label>
-                        <select name="doctor" class="form-select" disabled>
-                            <option selected>Dr. Amit Sharma (General Physician)</option>
+                        <select name="doctor" class="form-select">
+                            <option value="Dr. Amit Sharma (General Physician)" selected>Dr. Amit Sharma (General Physician)</option>
+                            <option value="Dr. Priya Nair (Internal Medicine)">Dr. Priya Nair (Internal Medicine)</option>
+                            <option value="Dr. Rajesh Verma (Cardiology &amp; Vitals)">Dr. Rajesh Verma (Cardiology &amp; Vitals)</option>
                         </select>
                     </div>
                     <div class="mb-3">
-                        <label class="form-label">Date & Time</label>
+                        <label class="form-label">Date &amp; Time</label>
                         <input type="datetime-local" name="appointment_time" class="form-control" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label">Preferred Language</label>
+                            <select name="language" class="form-select">
+                                <option value="English" selected>English</option>
+                                <option value="Hindi">Hindi</option>
+                                <option value="Telugu">Telugu</option>
+                                <option value="Tamil">Tamil</option>
+                                <option value="Kannada">Kannada</option>
+                                <option value="Marathi">Marathi</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label">Symptoms / Reason</label>
+                            <input type="text" name="reason" class="form-control" placeholder="e.g. Fever, chest checkup">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Consultation Plan &amp; Fee</label>
+                        <select name="consultation_fee" class="form-select" required>
+                            <option value="199" selected>Standard Video Consultation — ₹199</option>
+                            <option value="399">Priority Specialist Consultation — ₹399</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Payment Method</label>
+                        <select name="payment_method" class="form-select" required>
+                            <option value="UPI" selected>📱 UPI (GPay / PhonePe / Paytm)</option>
+                            <option value="Card">💳 Debit / Credit Card</option>
+                            <option value="NetBanking">🏦 NetBanking</option>
+                        </select>
+                        <small class="text-muted">BPL / Village patient? <a href="/free_aid" class="text-success fw-semibold">Apply for Free Hospital Aid (₹0)</a></small>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-primary">Confirm Booking</button>
+                    <button type="submit" class="btn btn-primary fw-semibold">💳 Pay &amp; Confirm Booking</button>
                 </div>
             </form>
         </div>

@@ -4,58 +4,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Medicine Recommendation System</title>
+  <title>MedAI Recommender | Smart Clinical Decision Support</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/css/select2.min.css" />
   <style>
     body {
-      background-color: #f8f9fa;
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #f4f7fb;
+      color: #1e293b;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
     }
 
     .navbar {
-      background-color: #0d6efd;
+      background: linear-gradient(135deg, #0d6efd 0%, #0a58ca 100%);
+      box-shadow: 0 2px 12px rgba(13, 110, 253, 0.18);
+    }
+
+    .navbar-brand {
+      font-weight: 700;
+      letter-spacing: -0.02em;
     }
 
     .navbar-brand,
-    .nav-link {
-      color: white !important;
+    .navbar .nav-link {
+      color: rgba(255, 255, 255, 0.92) !important;
+    }
+
+    .navbar .nav-link:hover {
+      color: #ffffff !important;
     }
 
     .card {
-      border: none;
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-      transition: 0.3s;
+      border: 1px solid rgba(15, 23, 42, 0.06);
+      border-radius: 14px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
     }
 
     .card:hover {
-      box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+    }
+
+    .select2-container {
+      width: 100% !important;
     }
 
     .footer {
-      background-color: #343a40;
-      color: white;
+      background-color: #1e293b;
+      color: #cbd5e1;
       padding: 20px 0;
-      margin-top: 50px;
+      margin-top: auto;
     }
   </style>
 </head>
 
 <body>
-  <nav class="navbar navbar-expand-lg">
+  <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container">
       <a class="navbar-brand d-flex align-items-center" href="/">
         <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="Logo"
-          style="height: 40px; margin-right: 10px; border-radius: 5px;">
+          style="height: 38px; width: 38px; object-fit: cover; margin-right: 10px; border-radius: 8px;">
         MedAI Recommender
       </a>
       <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse" id="navbarNav">
-        <ul class="navbar-nav ms-auto">
+        <ul class="navbar-nav ms-auto align-items-lg-center">
           <li class="nav-item"><a class="nav-link" href="/">Home</a></li>
-          <li class="nav-item"><a class="nav-link" href="/profile">Create Profile</a></li>
-          <li class="nav-item"><a class="nav-link" href="/admin">Admin</a></li>
+          <li class="nav-item"><a class="nav-link" href="/profile">Health Profile</a></li>
           <li class="nav-item dropdown">
             <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown">
               Patient Services
@@ -65,18 +87,49 @@
               <li><a class="dropdown-item" href="/reminders">Medicine Reminders</a></li>
               <li><a class="dropdown-item" href="/vitals">Health Vitals</a></li>
               <li><a class="dropdown-item" href="/appointments">Telemedicine</a></li>
-              <li><a class="dropdown-item" href="/pharmacies">Pharmacy Finder</a></li>
+              <li><a class="dropdown-item" href="/pharmacies">Pharmacy Finder &amp; Hospitals</a></li>
+              <li><a class="dropdown-item fw-semibold text-primary" href="/buy_medicine">🛒 Buy Medicines Online</a></li>
+              <li><a class="dropdown-item text-success fw-semibold" href="/free_aid">🤝 Free Hospital Aid (BPL)</a></li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="/feedback">Medicine Feedback</a></li>
             </ul>
           </li>
-          {% if session.get('admin_logged_in') %}
-          <li class="nav-item"><a class="nav-link" href="/logout">Logout</a></li>
+          {% if session.get('role') in ['admin', 'doctor'] %}
+          <li class="nav-item"><a class="nav-link fw-semibold" href="/admin">Doctor/Admin Panel</a></li>
+          {% endif %}
+          <li class="nav-item ms-lg-2 my-1 my-lg-0">
+            <form action="/set_state" method="POST" class="d-flex align-items-center">
+              <select name="state" class="form-select form-select-sm bg-light text-dark fw-semibold" style="width: auto; max-width: 155px;" onchange="this.form.submit()" title="Select your State">
+                <option value="All India" {{ 'selected' if selected_state == 'All India' else '' }}>📍 All India</option>
+                {% for st in indian_states %}
+                <option value="{{ st }}" {{ 'selected' if selected_state == st else '' }}>📍 {{ st }}</option>
+                {% endfor %}
+              </select>
+            </form>
+          </li>
+          {% if session.get('user_id') %}
+          <li class="nav-item ms-lg-2">
+            <span class="navbar-text text-white-50 small me-2">Hi, {{ session.get('username') }}</span>
+          </li>
+          <li class="nav-item"><a class="btn btn-sm btn-outline-light" href="/logout">Logout</a></li>
+          {% else %}
+          <li class="nav-item ms-lg-2"><a class="nav-link" href="/login">Login</a></li>
+          <li class="nav-item dropdown ms-lg-1">
+            <a class="btn btn-sm btn-light text-primary fw-semibold dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
+              Register
+            </a>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><a class="dropdown-item" href="/register">Patient Registration</a></li>
+              <li><a class="dropdown-item" href="/admin/register">Admin / Doctor Registration</a></li>
+            </ul>
+          </li>
           {% endif %}
         </ul>
       </div>
     </div>
   </nav>
 
-  <div class="container mt-4">
+  <main class="container my-4 flex-grow-1">
     {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
     {% for category, message in messages %}
@@ -89,7 +142,7 @@
     {% endwith %}
 
     {% block content %}{% endblock %}
-  </div>
+  </main>
 
   <footer class="footer text-center">
     <div class="container">
@@ -100,36 +153,50 @@
   </footer>
 
   <!-- Chatbot Button -->
-  <button class="btn btn-primary rounded-circle" id="chat-btn"
-    style="position: fixed; bottom: 20px; right: 20px; width: 60px; height: 60px; font-size: 24px;">
+  <button class="btn btn-primary rounded-circle shadow-lg" id="chat-btn"
+    style="position: fixed; bottom: 20px; right: 20px; width: 60px; height: 60px; font-size: 24px; z-index: 1050;">
     💬
   </button>
 
   <!-- Chat Window -->
-  <div class="card" id="chat-window"
-    style="display: none; position: fixed; bottom: 90px; right: 20px; width: 350px; height: 600px; z-index: 1000;">
+  <div class="card shadow-lg" id="chat-window"
+    style="display: none; position: fixed; bottom: 90px; right: 20px; width: 370px; max-width: calc(100vw - 32px); height: 550px; z-index: 1055;">
     <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-      <span>MedBot AI</span>
-      <button type="button" class="btn-close btn-close-white" id="close-chat"></button>
+      <span class="fw-semibold">🤖 MedBot AI</span>
+      <div class="d-flex align-items-center gap-1">
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="toggle-voice-btn" title="Toggle Voice Readout">🔊</button>
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="toggle-camera-btn" title="Toggle Camera">📷</button>
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="reset-chat-btn" title="Reset Chat">🔄</button>
+        <button type="button" class="btn-close btn-close-white ms-1" id="close-chat"></button>
+      </div>
     </div>
 
-    <!-- Camera Feed -->
-    <div class="bg-black text-center" style="height: 150px; background: #000;">
+    <!-- Optional Camera Feed -->
+    <div id="camera-container" class="bg-black text-center" style="display: none; height: 130px; background: #000;">
       <video id="camera-feed" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
     </div>
 
-    <div class="card-body overflow-auto" id="chat-body" style="height: 330px;">
-      <div class="d-flex flex-row justify-content-start mb-4">
-        <div class="p-3 ms-3" style="border-radius: 15px; background-color: rgba(57, 192, 237,.2);">
-          <p class="small mb-0">Hello! I am your AI assistant. Can I register you? (Say 'Yes' or 'No')</p>
+    <div class="card-body overflow-auto" id="chat-body" style="height: 310px;">
+      <div class="d-flex flex-row justify-content-start mb-3">
+        <div class="p-3" style="border-radius: 15px; background-color: rgba(57, 192, 237,.2);">
+          <p class="small mb-0">Hello! I am <b>MedBot AI</b> 🩺. Describe your symptoms (e.g., <i>fever, cough, headache</i>) or tap a quick option below!</p>
         </div>
       </div>
     </div>
-    <div class="card-footer text-muted d-flex justify-content-start align-items-center p-3">
-      <button class="btn btn-outline-secondary rounded-circle" id="mic-btn" style="width: 40px; height: 40px;">
+
+    <!-- Quick Action Chips -->
+    <div class="px-2 py-1 border-top bg-light d-flex flex-wrap gap-1" id="chat-quick-actions">
+      <button type="button" class="btn btn-xs btn-outline-primary quick-chip py-0 px-2" style="font-size: 0.75rem;" data-msg="I have high fever and headache">🤒 Fever &amp; Headache</button>
+      <button type="button" class="btn btn-xs btn-outline-primary quick-chip py-0 px-2" style="font-size: 0.75rem;" data-msg="nearby hospital">🏥 Nearby Hospitals</button>
+      <button type="button" class="btn btn-xs btn-outline-success quick-chip py-0 px-2" style="font-size: 0.75rem;" data-msg="free aid">🤝 Free BPL Aid</button>
+      <button type="button" class="btn btn-xs btn-outline-primary quick-chip py-0 px-2" style="font-size: 0.75rem;" data-msg="buy medicine">🛒 Buy Medicine</button>
+    </div>
+
+    <div class="card-footer text-muted d-flex justify-content-start align-items-center p-2">
+      <button class="btn btn-outline-secondary rounded-circle" id="mic-btn" style="width: 38px; height: 38px;" title="Speak">
         🎤
       </button>
-      <input type="text" class="form-control form-control-lg ms-2" id="chat-input" placeholder="Type or speak...">
+      <input type="text" class="form-control ms-2" id="chat-input" placeholder="Type symptoms or question...">
       <button class="btn btn-primary ms-2" id="send-btn">➤</button>
     </div>
   </div>
@@ -148,82 +215,108 @@
         }
       }
 
-      // Check Reminders Polling
-      // Check Reminders Polling
-      setInterval(function () {
+      // Check Reminders Polling (every 15s with per-minute dedup so no minute is missed)
+      const triggeredReminders = new Set();
+
+      function triggerReminderAlert(message) {
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification("⏰ Medicine Reminder", { body: message });
+        }
+
+        // Visible in-page banner
+        const bannerId = 'rem-alert-' + Date.now();
+        $('main').prepend(`
+          <div id="${bannerId}" class="alert alert-warning alert-dismissible fade show shadow-sm border-warning" role="alert">
+            <strong>⏰ Medicine Reminder:</strong> ${message}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+          </div>
+        `);
+
+        // Beep + Voice Announcement
+        try {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          if (AudioContext) {
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(880, ctx.currentTime);
+            gain.gain.setValueAtTime(0.1, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime + 1);
+            osc.start();
+            osc.stop(ctx.currentTime + 1);
+          }
+          if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance("Attention please. " + message);
+            utterance.rate = 0.9;
+            utterance.pitch = 1.1;
+            window.speechSynthesis.speak(utterance);
+          }
+        } catch (e) {
+          console.error("Audio/TTS error:", e);
+        }
+      }
+      window.triggerReminderAlert = triggerReminderAlert;
+
+      function pollReminders() {
         fetch('/api/check_reminders')
           .then(r => r.json())
           .then(data => {
             if (data.status === 'success' && data.notifications.length > 0) {
+              const nowMinute = new Date().toTimeString().slice(0, 5);
               data.notifications.forEach(n => {
-                // Browser Notification
-                if (Notification.permission === "granted") {
-                  new Notification("Medicine Reminder", { body: n.message });
-                } else {
-                  // Fallback visual
-                  // alert(n.message); // Commented out to prevent blocking execution of sound
+                const key = nowMinute + '|' + n.message;
+                if (!triggeredReminders.has(key)) {
+                  triggeredReminders.add(key);
+                  triggerReminderAlert(n.message);
                 }
-                console.log("Reminder triggered:", n);
-
-                // --- AUDIO & TTS LOGIC ---
-                try {
-                  // 1. Simple Beep (Sine wave generated via Web Audio API)
-                  const AudioContext = window.AudioContext || window.webkitAudioContext;
-                  if (AudioContext) {
-                    const ctx = new AudioContext();
-                    const osc = ctx.createOscillator();
-                    const gain = ctx.createGain();
-
-                    osc.connect(gain);
-                    gain.connect(ctx.destination);
-
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(880, ctx.currentTime); // High pitch beep
-
-                    gain.gain.setValueAtTime(0.1, ctx.currentTime);
-                    gain.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime + 1);
-
-                    osc.start();
-                    osc.stop(ctx.currentTime + 1);
-                  }
-
-                  // 2. Text-to-Speech Announcement
-                  if ('speechSynthesis' in window) {
-                    window.speechSynthesis.cancel(); // Clear queue
-                    const utterance = new SpeechSynthesisUtterance("Attention please. " + n.message);
-                    utterance.rate = 0.9;
-                    utterance.pitch = 1.1;
-                    window.speechSynthesis.speak(utterance);
-                  }
-                } catch (e) {
-                  console.error("Audio/TTS error:", e);
-                }
-                // --- END AUDIO LOGIC ---
               });
             }
           })
           .catch(e => console.log(e));
-      }, 60000); // Every 60 seconds
+      }
 
-      // Camera Logic
+      pollReminders();
+      setInterval(pollReminders, 15000);
+
+      // Camera Logic (optional toggle)
       let stream = null;
+      let cameraActive = false;
 
       async function startCamera() {
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: true });
           const video = document.getElementById('camera-feed');
           video.srcObject = stream;
+          $('#camera-container').show();
+          cameraActive = true;
+          $('#toggle-camera-btn').removeClass('btn-outline-light').addClass('btn-light text-primary');
         } catch (err) {
           console.error("Error accessing camera: ", err);
-          appendMessage("Could not access camera. Please allow permissions.", 'bot');
+          appendMessage("Camera unavailable or permission denied.", 'bot');
         }
       }
 
       function stopCamera() {
         if (stream) {
           stream.getTracks().forEach(track => track.stop());
+          stream = null;
         }
+        $('#camera-container').hide();
+        cameraActive = false;
+        $('#toggle-camera-btn').removeClass('btn-light text-primary').addClass('btn-outline-light');
       }
+
+      $('#toggle-camera-btn').click(function () {
+        if (cameraActive) {
+          stopCamera();
+        } else {
+          startCamera();
+        }
+      });
 
       // Toggle Chat
       $('#chat-btn, #close-chat').click(function () {
@@ -233,15 +326,25 @@
           stopCamera();
         } else {
           $('#chat-window').show();
-          startCamera();
         }
       });
 
-      // TTS Logic
+      // TTS Logic with mute toggle
+      let voiceEnabled = true;
+      $('#toggle-voice-btn').click(function () {
+        voiceEnabled = !voiceEnabled;
+        $(this).text(voiceEnabled ? '🔊' : '🔇');
+        if (!voiceEnabled && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      });
+
       function speakText(text) {
-        if ('speechSynthesis' in window) {
-          let cleanText = text.replace(/<[^>]*>?/gm, '');
+        if (voiceEnabled && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+          let cleanText = text.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim();
           let utterance = new SpeechSynthesisUtterance(cleanText);
+          utterance.rate = 0.95;
           window.speechSynthesis.speak(utterance);
         }
       }
@@ -249,13 +352,13 @@
       // Append Message
       function appendMessage(text, sender) {
         let align = sender === 'user' ? 'end' : 'start';
-        let color = sender === 'user' ? '#fbfbfb' : 'rgba(57, 192, 237,.2)';
-        let border = sender === 'user' ? 'border: 1px solid lightgrey;' : '';
+        let color = sender === 'user' ? '#e7f1ff' : 'rgba(57, 192, 237,.18)';
+        let border = sender === 'user' ? 'border: 1px solid #b6d4fe;' : '';
 
         let html = `
-                    <div class="d-flex flex-row justify-content-${align} mb-4">
-                        <div class="p-3 me-3" style="border-radius: 15px; background-color: ${color}; ${border}">
-                            <p class="small mb-0">${text}</p>
+                    <div class="d-flex flex-row justify-content-${align} mb-3">
+                        <div class="p-2 px-3" style="border-radius: 14px; background-color: ${color}; ${border} max-width: 90%;">
+                            <div class="small mb-0">${text}</div>
                         </div>
                     </div>
                 `;
@@ -268,15 +371,17 @@
       }
 
       // Send Message
-      function sendMessage() {
-        let msg = $('#chat-input').val();
+      function sendMessage(customMsg) {
+        let msg = customMsg || $('#chat-input').val();
         if (!msg) return;
 
-        console.log("Sending message:", msg);
         appendMessage(msg, 'user');
-        $('#chat-input').val('');
+        if (!customMsg) $('#chat-input').val('');
 
-        // Call API
+        let typingId = 'typing-' + Date.now();
+        $('#chat-body').append(`<div id="${typingId}" class="small text-muted mb-2">MedBot is thinking...</div>`);
+        $('#chat-body').scrollTop($('#chat-body')[0].scrollHeight);
+
         fetch('/api/chat', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -284,16 +389,34 @@
         })
           .then(r => r.json())
           .then(data => {
-            console.log("Response:", data);
+            $('#' + typingId).remove();
             appendMessage(data.response, 'bot');
           })
           .catch(e => {
+            $('#' + typingId).remove();
             console.error("Error:", e);
             appendMessage("Error connecting to server.", 'bot');
           });
       }
 
-      $('#send-btn').click(sendMessage);
+      $('.quick-chip').click(function () {
+        sendMessage($(this).data('msg'));
+      });
+
+      $('#reset-chat-btn').click(function () {
+        fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reset: true })
+        })
+          .then(r => r.json())
+          .then(data => {
+            $('#chat-body').empty();
+            appendMessage(data.response, 'bot');
+          });
+      });
+
+      $('#send-btn').click(() => sendMessage());
       $('#chat-input').keypress(function (e) {
         if (e.which == 13) sendMessage();
       });

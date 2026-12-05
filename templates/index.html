@@ -2,19 +2,22 @@
 
 {% block content %}
 <div class="row justify-content-center">
-    <div class="col-md-8 text-center mb-5">
-        <h1 class="display-4 text-primary">Check Your Symptoms</h1>
-        <p class="lead">Select your symptoms to get a preliminary diagnosis and medicine recommendation.</p>
+    <div class="col-md-9 text-center mb-4">
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-3 py-2 mb-3">
+            🩺 AI-Powered Clinical Decision Support
+        </span>
+        <h1 class="display-5 fw-bold text-primary mb-3">Check Your Symptoms</h1>
+        <p class="lead text-secondary">Select your symptoms to get a preliminary diagnosis, personalized medicine safety checks, and recovery predictions.</p>
     </div>
 </div>
 
-<div class="row justify-content-center">
+<div class="row justify-content-center mb-5">
     <div class="col-md-8">
-        <div class="card p-4">
-            <h3 class="card-title mb-4">Enter Symptoms</h3>
+        <div class="card p-4 p-md-5">
+            <h3 class="card-title fw-bold mb-4">Enter Symptoms</h3>
             <form action="/predict" method="POST">
-                <div class="mb-3">
-                    <label for="symptoms" class="form-label">Select Symptoms (Multiple)</label>
+                <div class="mb-4">
+                    <label for="symptoms_select" class="form-label fw-semibold">Select Symptoms (Multiple)</label>
                     <select class="form-control select2" name="symptoms" multiple="multiple" id="symptoms_select"
                         required>
                         {% if symptoms %}
@@ -27,8 +30,8 @@
                     </select>
                 </div>
                 <div class="mb-4">
-                    <label class="form-label">Severity Level</label>
-                    <div class="d-flex justify-content-around">
+                    <label class="form-label fw-semibold">Severity Level</label>
+                    <div class="d-flex justify-content-around bg-light p-3 rounded-3">
                         <div class="form-check">
                             <input class="form-check-input" type="radio" name="severity" id="mild" value="mild">
                             <label class="form-check-label" for="mild">Mild</label>
@@ -44,8 +47,40 @@
                         </div>
                     </div>
                 </div>
-                <button type="submit" class="btn btn-primary w-100 btn-lg">Predict Disease & Get Medicine</button>
+
+                <button type="submit" class="btn btn-primary w-100 btn-lg fw-semibold py-3">Predict Disease &amp; Get Medicine</button>
             </form>
+        </div>
+    </div>
+</div>
+
+<div class="row g-3 text-center">
+    <div class="col-md-3 col-6">
+        <div class="card h-100 p-3">
+            <div class="fs-2 mb-2">🛡️</div>
+            <h6 class="fw-bold">Safety &amp; Allergy Checks</h6>
+            <p class="small text-muted mb-0">Filters medicines against your profile &amp; interactions.</p>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card h-100 p-3">
+            <div class="fs-2 mb-2">📊</div>
+            <h6 class="fw-bold">Recovery Prediction</h6>
+            <p class="small text-muted mb-0">ML-estimated effectiveness for your severity.</p>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card h-100 p-3">
+            <div class="fs-2 mb-2">📍</div>
+            <h6 class="fw-bold">Pharmacy Stock</h6>
+            <p class="small text-muted mb-0">Find nearby pharmacies with real-time stock.</p>
+        </div>
+    </div>
+    <div class="col-md-3 col-6">
+        <div class="card h-100 p-3">
+            <div class="fs-2 mb-2">📹</div>
+            <h6 class="fw-bold">Telemedicine</h6>
+            <p class="small text-muted mb-0">Book instant video consultations with doctors.</p>
         </div>
     </div>
 </div>

@@ -4,8 +4,11 @@
 <div class="row justify-content-center">
     <div class="col-md-8">
         <div class="card border-primary mb-3">
-            <div class="card-header bg-primary text-white">
+            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <h2 class="mb-0">Prediction Result</h2>
+                <button type="button" id="read-aloud-btn" class="btn btn-sm btn-light text-primary fw-semibold">
+                    🔊 Read Aloud (Voice Guide)
+                </button>
             </div>
             <div class="card-body">
                 <h3 class="card-title text-danger">Possible Disease: {{ disease }}</h3>
@@ -42,7 +45,29 @@
                                 target="_blank">
                                 📍 Check Stock
                             </a>
+                            <a href="/buy_medicine?medicine={{ med.name }}" class="btn btn-sm btn-success ms-1">
+                                🛒 Buy Online
+                            </a>
                         </p>
+
+                        {% if med.visual_schedule %}
+                        <p class="mb-2">
+                            <span class="badge bg-info-subtle text-dark border border-info-subtle px-2 py-1">
+                                🕒 Visual Guide: {{ med.visual_schedule }}
+                            </span>
+                        </p>
+                        {% endif %}
+
+                        {% if med.generic_name %}
+                        <div class="alert alert-success py-2 px-3 mb-2 d-flex justify-content-between align-items-center flex-wrap gap-1">
+                            <small>
+                                <strong>💰 Jan Aushadhi Generic:</strong> {{ med.generic_name }}
+                            </small>
+                            <small class="fw-bold text-success">
+                                ~₹{{ med.generic_price }} <span class="text-muted text-decoration-line-through fw-normal">₹{{ med.branded_price }}</span>
+                            </small>
+                        </div>
+                        {% endif %}
 
                         <div class="mb-2">
                             <strong>Recovery Chance:</strong>
@@ -64,7 +89,7 @@
                         </div>
 
                         <p class="mb-1">
-                            <a href="/feedback?med={{ med.name }}&disease=Predicted Disease"
+                            <a href="/feedback?med={{ med.name }}&disease={{ disease }}"
                                 class="btn btn-sm btn-outline-info">Give Feedback</a>
                         </p>
 
@@ -110,7 +135,17 @@
                 <p class="text-muted">No specific precautions available.</p>
                 {% endif %}
 
-                <div class="alert alert-info mt-4">
+                <div class="alert alert-success mt-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <div>
+                        <strong>🏛️ Need Free / Subsidized Treatment?</strong><br>
+                        <small>BPL / White Ration Card / Village patients can apply for a Free Hospital Aid Token (Aarogyasri / PM-JAY / Charity OPD).</small>
+                    </div>
+                    <a href="/free_aid?disease={{ disease }}" class="btn btn-success fw-semibold">
+                        🤝 Request Free Hospital Aid
+                    </a>
+                </div>
+
+                <div class="alert alert-info mt-3">
                     <strong>Note:</strong> Consult a doctor if symptoms persist.
                 </div>
 
@@ -119,4 +154,25 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.getElementById('read-aloud-btn').addEventListener('click', function () {
+        if (!('speechSynthesis' in window)) {
+            alert('Voice readout is not supported in this browser.');
+            return;
+        }
+        window.speechSynthesis.cancel();
+        const medsText = [
+            {% for med in meds %}
+            "{{ med.name }}. Dosage: {{ med.dosage }}. {{ med.visual_schedule }}. Low cost generic: {{ med.generic_name }}.",
+            {% endfor %}
+        ].join(' ');
+        const fullText = "Possible condition: {{ disease }}. " + medsText + " Please consult a doctor or visit a nearby hospital if symptoms continue.";
+        const utterance = new SpeechSynthesisUtterance(fullText);
+        utterance.rate = 0.9;
+        window.speechSynthesis.speak(utterance);
+    });
+</script>
 {% endblock %}

@@ -1,0 +1,140 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-6">
+        <div class="card border-primary shadow-sm">
+            <div class="card-header bg-primary text-white text-center py-3">
+                {% if payment['payment_method'] == 'Card' %}
+                <h4 class="mb-0">💳 Debit / Credit Card Payment</h4>
+                <small class="text-white-50">Enter your card details to complete payment</small>
+                {% elif payment['payment_method'] == 'NetBanking' %}
+                <h4 class="mb-0">🏦 NetBanking Payment</h4>
+                <small class="text-white-50">Select your bank and authorize payment</small>
+                {% else %}
+                <h4 class="mb-0">📱 Scan &amp; Pay via UPI QR Code</h4>
+                <small class="text-white-50">Works with PhonePe, Google Pay, Paytm &amp; BHIM</small>
+                {% endif %}
+            </div>
+            <div class="card-body p-4">
+                <div class="text-center mb-3">
+                    <h2 class="text-success fw-bold mb-1">₹{{ payment['amount']|int }}</h2>
+                    <p class="text-muted mb-0">{{ payment['service_type'] }}</p>
+                </div>
+
+                <!-- Payment Summary Box -->
+                <div class="bg-light rounded-3 p-3 mb-4 border">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted small">Merchant:</span>
+                        <strong class="small">{{ merchant_name }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="text-muted small">Transaction Ref:</span>
+                        <strong class="small text-primary">{{ payment['transaction_id'] }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between">
+                        <span class="text-muted small">Payment Status:</span>
+                        <span class="badge bg-warning text-dark">{{ payment['status'] }} (Not Paid Yet)</span>
+                    </div>
+                </div>
+
+                {% if payment['payment_method'] == 'Card' %}
+                <!-- Card Payment Form -->
+                <form action="/pay/{{ payment['transaction_id'] }}" method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Cardholder Name</label>
+                        <input type="text" name="card_holder" class="form-control" placeholder="Name on card" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Card Number</label>
+                        <input type="text" name="card_number" id="card-number-input" class="form-control"
+                            placeholder="1234 5678 9012 3456" maxlength="19" inputmode="numeric" required>
+                    </div>
+                    <div class="row g-2 mb-4">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">Expiry (MM/YY)</label>
+                            <input type="text" name="card_expiry" class="form-control" placeholder="MM/YY" maxlength="5" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold">CVV</label>
+                            <input type="password" name="card_cvv" class="form-control" placeholder="123" maxlength="4" inputmode="numeric" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 btn-lg fw-semibold">
+                        🔒 Pay ₹{{ payment['amount']|int }} Securely
+                    </button>
+                </form>
+
+                {% elif payment['payment_method'] == 'NetBanking' %}
+                <!-- NetBanking Form -->
+                <form action="/pay/{{ payment['transaction_id'] }}" method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Select Your Bank</label>
+                        <select name="bank_name" class="form-select" required>
+                            <option value="" disabled selected>Choose Bank...</option>
+                            <option value="State Bank of India">State Bank of India (SBI)</option>
+                            <option value="HDFC Bank">HDFC Bank</option>
+                            <option value="ICICI Bank">ICICI Bank</option>
+                            <option value="Axis Bank">Axis Bank</option>
+                            <option value="Kotak Mahindra Bank">Kotak Mahindra Bank</option>
+                            <option value="Punjab National Bank">Punjab National Bank (PNB)</option>
+                            <option value="Union Bank of India">Union Bank of India</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold">Customer ID / NetBanking User ID</label>
+                        <input type="text" name="net_user_id" class="form-control" placeholder="Enter your NetBanking User ID" minlength="4" required>
+                    </div>
+                    <div class="mb-4">
+                        <label class="form-label fw-semibold">6-Digit Bank OTP / Transaction PIN</label>
+                        <input type="password" name="bank_otp" class="form-control" placeholder="6-digit OTP" maxlength="6" pattern="\d{6}" inputmode="numeric" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 btn-lg fw-semibold">
+                        🏦 Authorize &amp; Pay ₹{{ payment['amount']|int }}
+                    </button>
+                </form>
+
+                {% else %}
+                <!-- UPI QR Code Form -->
+                <div class="text-center">
+                    <div class="d-flex justify-content-center my-3">
+                        <div id="upi-qrcode" class="p-3 bg-white border rounded-3 shadow-sm"></div>
+                    </div>
+                    <p class="small text-muted mb-2">UPI ID: <strong>{{ merchant_upi }}</strong></p>
+                    <a href="{{ upi_uri }}" class="btn btn-outline-primary w-100 mb-3 fw-semibold">
+                        📲 Open Directly in UPI App
+                    </a>
+                </div>
+                <hr>
+                <form action="/pay/{{ payment['transaction_id'] }}" method="POST">
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">Enter 12-Digit UPI Reference / UTR Number (Required after paying)</label>
+                        <input type="text" name="utr_number" class="form-control" placeholder="e.g. 434012345678"
+                            maxlength="12" pattern="\d{12}" inputmode="numeric" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100 btn-lg fw-semibold">
+                        ✅ Verify Payment &amp; Generate Receipt
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if payment['payment_method'] not in ['Card', 'NetBanking'] %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+    new QRCode(document.getElementById("upi-qrcode"), {
+        text: "{{ upi_uri | safe }}",
+        width: 210,
+        height: 210,
+        colorDark: "#0f172a",
+        colorLight: "#ffffff",
+        correctLevel: QRCode.CorrectLevel.M
+    });
+</script>
+{% endif %}
+{% endblock %}
