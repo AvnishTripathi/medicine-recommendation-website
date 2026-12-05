@@ -483,6 +483,24 @@ def delete_medicine_order(id):
     return redirect(url_for('buy_medicine'))
 
 
+@app.route('/buy_medicine/clear', methods=['POST'])
+def clear_medicine_orders():
+    conn = get_db_connection()
+    ensure_payment_tables(conn)
+    user_id = session.get('user_id')
+    is_staff = session.get('role') in ('admin', 'doctor')
+    if is_staff or not user_id:
+        conn.execute("DELETE FROM payments WHERE service_type LIKE 'Online Medicine Order%'")
+        conn.execute('DELETE FROM medicine_orders')
+    else:
+        conn.execute("DELETE FROM payments WHERE user_id = ? AND service_type LIKE 'Online Medicine Order%'", (user_id,))
+        conn.execute('DELETE FROM medicine_orders WHERE user_id = ?', (user_id,))
+    conn.commit()
+    conn.close()
+    flash('All medicine order history cleared.', 'info')
+    return redirect(url_for('buy_medicine'))
+
+
 def evaluate_medicines(conn, meds_rows, prediction, patient_profile, severity='moderate'):
     """Evaluate safety, side effects, effectiveness, and drug interactions for candidate medicines."""
     final_meds = []

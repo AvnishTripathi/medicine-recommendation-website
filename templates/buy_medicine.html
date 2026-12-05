@@ -91,9 +91,17 @@
         <!-- Recent Medicine Orders -->
         <div class="col-lg-7">
             <div class="card">
-                <div class="card-header bg-light d-flex justify-content-between align-items-center">
+                <div class="card-header bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <h5 class="mb-0">📦 My Medicine Orders &amp; Receipts</h5>
-                    <small class="text-muted">BPL / Village patient? <a href="/free_aid" class="text-success fw-semibold">Free Aid</a></small>
+                    <div class="d-flex align-items-center gap-2">
+                        <small class="text-muted">BPL / Village patient? <a href="/free_aid" class="text-success fw-semibold">Free Aid</a></small>
+                        {% if orders %}
+                        <form action="/buy_medicine/clear" method="POST" class="d-inline"
+                            onsubmit="return confirm('Clear all medicine order history?');">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">🗑️ Clear All</button>
+                        </form>
+                        {% endif %}
+                    </div>
                 </div>
                 <div class="card-body p-0">
                     {% if orders %}
