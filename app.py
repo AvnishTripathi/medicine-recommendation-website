@@ -13,11 +13,22 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 
 # Configure logging
-logging.basicConfig(filename='app.log', level=logging.DEBUG, 
+logging.basicConfig(filename='app.log', level=logging.INFO,
                     format='%(asctime)s - %(levelname)s - %(message)s')
 
 app = Flask(__name__)
-app.secret_key = 'superdev_secret_key'  # Change this for production
+app.secret_key = os.environ.get('SECRET_KEY') or cipher_suite.key
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+
+
+@app.after_request
+def add_security_headers(response):
+    """Apply baseline HTTP security headers to all responses."""
+    response.headers.setdefault('X-Content-Type-Options', 'nosniff')
+    response.headers.setdefault('X-Frame-Options', 'SAMEORIGIN')
+    response.headers.setdefault('Referrer-Policy', 'strict-origin-when-cross-origin')
+    return response
 
 
 # --- Security Decorators ---
@@ -66,7 +77,9 @@ def load_resources():
         print("Model or symptoms file not found. Please run train_model.py first.")
 
 def get_db_connection():
-    conn = sqlite3.connect('database.db')
+    """Return a SQLite connection configured with Row factory and lock timeout."""
+    db_path = os.environ.get('MEDAI_DB_PATH', 'database.db')
+    conn = sqlite3.connect(db_path, timeout=10)
     conn.row_factory = sqlite3.Row
     return conn
 
@@ -1720,8 +1733,8 @@ if __name__ == '__main__':
     load_resources()
     print("Starting MedAI Recommender...")
     print("Local access: http://127.0.0.1:5001")
-    print("Network access: http://192.168.0.110:5001 (or use your machine's IP)")
-    app.run(host='0.0.0.0', port=5001, debug=True)
+    is_debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(host='0.0.0.0', port=5001, debug=is_debug)
 else:
     # Ensure models and DB tables are ready under Gunicorn (e.g. Render)
     load_resources()

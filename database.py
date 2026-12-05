@@ -154,15 +154,7 @@ def init_db():
         for m1, m2, risk in interactions:
             c.execute("INSERT INTO medicine_interactions (medicine_1, medicine_2, risk_level) VALUES (?, ?, ?)", (m1, m2, risk))
 
-    # Insert default admin
-    # In a real app, hash the password. For this demo, simple string or hash.
-    # Let's keep it simple as requested, but maybe add basic hashing for good practice later if needed.
-    # User requested "Simple and understandable", so I will store plain text or simple hash. 
-    # I'll stick to plain text for simplicity as per "educational purposes" but add a comment.
-    try:
-        c.execute("INSERT INTO users (username, password) VALUES (?, ?)", ('admin', 'admin123'))
-    except sqlite3.IntegrityError:
-        pass # Admin already exists
+    # Default hashed admin & doctor accounts are already created above.
 
     # Populate data from CSVs if tables are empty
     # Check if we have data

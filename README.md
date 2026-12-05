@@ -1,61 +1,48 @@
-# Medicine Recommendation System
+# MedAI Recommender — Smart Clinical & Rural Healthcare Platform
 
-A simple Flask-based web application that recommends potential diseases, medicines, and precautions based on user-inputted symptoms.
+An AI-powered Medicine Recommendation, Telemedicine, and Rural Healthcare Support platform built with **Flask**, **Scikit-Learn**, **SQLite**, and **Bootstrap 5**.
 
-## Features
-- **Symptom Checker**: Select multiple symptoms to get a prediction.
-- **Machine Learning**: Uses a Naive Bayes model trained on a symptom-disease dataset.
-- **Admin Panel**: Manage diseases, medicines, and precautions (Admin credentials: `admin` / `admin123`).
-- **Responsive Design**: Built with Bootstrap for a clean UI.
+---
 
-## Quick Start (Automated)
-You can set up and run the project easily using the provided scripts:
+## Problem Statement & Solution Alignment
 
-1. **Setup Environment**:
-   ```bash
-   bash setup.sh
-   ```
-2. **Run Application**:
-   ```bash
-   bash run.sh
-   ```
+Rural, village, and low-income patients often lack timely access to doctors, struggle to read complex prescriptions, overpay for branded drugs, and don't know where nearby hospitals/pharmacies are or how to claim free government healthcare.
 
-## Manual Setup Instructions
+**MedAI Recommender** bridges this gap with:
+1. **AI Disease & Medicine Recommendation (`/`)**
+   - Predicts likely conditions from 74 symptoms using a trained ML classifier (`model.pkl`) and estimates medicine effectiveness (`effectiveness_model.pkl`).
+   - Enforces **patient safety checks**: age limits, encrypted allergy/medical-history conflict detection (`cryptography.fernet`), and **drug-drug interaction warnings**.
+2. **Inclusive Rural & Low-Income Healthcare (`/free_aid`, `/result`)**
+   - **Jan Aushadhi Generic Price-Saver:** Displays affordable generic equivalents and savings next to every recommended medicine.
+   - **Visual Pill Schedule & 1-Tap Voice Guide:** Converts dosages into `☀️ Morning • 🌤️ Afternoon • 🌙 Night` icons and reads instructions aloud via Web Speech Synthesis.
+   - **All-India Free Hospital Aid & BPL Tokens (`/free_aid`):** Works across every Indian state & UT for **Ayushman Bharat (PM-JAY)**, **BPL / White Ration Card**, state schemes, and **ASHA referrals**, with hospital admin approval (`AID-2026-...` tokens).
+3. **Live GPS Hospital & Pharmacy Finder (`/pharmacies`)**
+   - Interactive **Leaflet + OpenStreetMap** live location map showing nearby **Pharmacies** and **Hospitals** with distances, phone numbers, Google Maps directions, and state/city search.
+4. **Telemedicine Video Room & E-Prescriptions (`/appointments`)**
+   - Embedded **Jitsi Meet** video consultation room with live patient vitals snapshot and real-time doctor e-prescriptions.
+5. **Production-Style Payments & Receipts (`/buy_medicine`, `/pay/<txn_id>`, `/receipt/<txn_id>`)**
+   - Supports **UPI QR Code** (12-digit UTR verification), **Debit/Credit Card** (Luhn + expiry + CVV validation), and **NetBanking** (bank + customer ID + 6-digit OTP), with printable QR receipts.
+   - Free services (`/`, `/free_aid`, `/pharmacies`, `/vitals`, `/reminders`) remain 100% free.
+6. **MedBot AI Assistant (`/api/chat`)**
+   - Understands everyday symptom synonyms, detects **108/112 emergency red flags**, and links directly to hospitals, free aid, medicine orders, and doctor bookings.
 
-### 1. Prerequisites
-- Python 3.8+
-- pip
+---
 
-### 2. Install Dependencies
+## Security & Accessibility Highlights
+- **Security:** Password hashing (`werkzeug.security`), encrypted patient allergies/medical history (`Fernet`), parameterized SQL queries, RBAC (`@login_required`, `@role_required`), `HttpOnly`/`SameSite` session cookies, HTTP security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`), and strict server-side payment verification.
+- **Accessibility:** ARIA landmarks (`aria-label` on navigation, chat dialog, state selector, and icon controls), descriptive image alt text, voice readout, and visual icon schedules for non-readers.
+
+---
+
+## Running Locally & Running Tests
+
 ```bash
 pip install -r requirements.txt
-```
-
-### 3. Initialize Database
-Create the SQLite database and populate it with initial data:
-```bash
-python database.py
-```
-
-### 4. Train Model
-Train the Machine Learning model and save the artifacts (`model.pkl`, `symptoms.pkl`):
-```bash
-python train_model.py
-```
-
-### 5. Run the Application
-```bash
 python app.py
 ```
-The application will start at `http://localhost:5000`.
 
-## Project Structure
-- `app.py`: Main Flask application.
-- `database.py`: Database initialization and schema.
-- `train_model.py`: ML model training script.
-- `templates/`: HTML templates.
-- `static/`: Static assets (CSS/JS).
-- `data/`: CSV datasets for training and database population.
+Run the automated test suite (`pytest`):
 
-## Disclaimer
-This project is for educational purposes only. The predictions are based on a dataset and may not be accurate. Always consult a professional doctor for medical advice.
+```bash
+pytest -v
+```

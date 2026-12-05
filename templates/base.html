@@ -64,14 +64,14 @@
 </head>
 
 <body>
-  <nav class="navbar navbar-expand-lg navbar-dark">
+  <nav class="navbar navbar-expand-lg navbar-dark" aria-label="Main navigation">
     <div class="container">
       <a class="navbar-brand d-flex align-items-center" href="/">
-        <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="Logo"
+        <img src="{{ url_for('static', filename='images/logo.jpg') }}" alt="MedAI Recommender Logo"
           style="height: 38px; width: 38px; object-fit: cover; margin-right: 10px; border-radius: 8px;">
         MedAI Recommender
       </a>
-      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav" aria-label="Toggle navigation">
         <span class="navbar-toggler-icon"></span>
       </button>
       <div class="collapse navbar-collapse" id="navbarNav">
@@ -99,7 +99,7 @@
           {% endif %}
           <li class="nav-item ms-lg-2 my-1 my-lg-0">
             <form action="/set_state" method="POST" class="d-flex align-items-center">
-              <select name="state" class="form-select form-select-sm bg-light text-dark fw-semibold" style="width: auto; max-width: 155px;" onchange="this.form.submit()" title="Select your State">
+              <select name="state" class="form-select form-select-sm bg-light text-dark fw-semibold" style="width: auto; max-width: 155px;" onchange="this.form.submit()" title="Select your State" aria-label="Select your state">
                 <option value="All India" {{ 'selected' if selected_state == 'All India' else '' }}>📍 All India</option>
                 {% for st in indian_states %}
                 <option value="{{ st }}" {{ 'selected' if selected_state == st else '' }}>📍 {{ st }}</option>
@@ -153,21 +153,21 @@
   </footer>
 
   <!-- Chatbot Button -->
-  <button class="btn btn-primary rounded-circle shadow-lg" id="chat-btn"
+  <button class="btn btn-primary rounded-circle shadow-lg" id="chat-btn" aria-label="Open MedBot AI Assistant"
     style="position: fixed; bottom: 20px; right: 20px; width: 60px; height: 60px; font-size: 24px; z-index: 1050;">
     💬
   </button>
 
   <!-- Chat Window -->
-  <div class="card shadow-lg" id="chat-window"
+  <div class="card shadow-lg" id="chat-window" role="dialog" aria-label="MedBot AI Assistant"
     style="display: none; position: fixed; bottom: 90px; right: 20px; width: 370px; max-width: calc(100vw - 32px); height: 550px; z-index: 1055;">
     <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
       <span class="fw-semibold">🤖 MedBot AI</span>
       <div class="d-flex align-items-center gap-1">
-        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="toggle-voice-btn" title="Toggle Voice Readout">🔊</button>
-        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="toggle-camera-btn" title="Toggle Camera">📷</button>
-        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="reset-chat-btn" title="Reset Chat">🔄</button>
-        <button type="button" class="btn-close btn-close-white ms-1" id="close-chat"></button>
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="toggle-voice-btn" title="Toggle Voice Readout" aria-label="Toggle voice readout">🔊</button>
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="toggle-camera-btn" title="Toggle Camera" aria-label="Toggle camera">📷</button>
+        <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="reset-chat-btn" title="Reset Chat" aria-label="Reset chat">🔄</button>
+        <button type="button" class="btn-close btn-close-white ms-1" id="close-chat" aria-label="Close chat"></button>
       </div>
     </div>
 
@@ -193,11 +193,11 @@
     </div>
 
     <div class="card-footer text-muted d-flex justify-content-start align-items-center p-2">
-      <button class="btn btn-outline-secondary rounded-circle" id="mic-btn" style="width: 38px; height: 38px;" title="Speak">
+      <button class="btn btn-outline-secondary rounded-circle" id="mic-btn" style="width: 38px; height: 38px;" title="Speak" aria-label="Voice input">
         🎤
       </button>
-      <input type="text" class="form-control ms-2" id="chat-input" placeholder="Type symptoms or question...">
-      <button class="btn btn-primary ms-2" id="send-btn">➤</button>
+      <input type="text" class="form-control ms-2" id="chat-input" placeholder="Type symptoms or question..." aria-label="Chat message input">
+      <button class="btn btn-primary ms-2" id="send-btn" aria-label="Send message">➤</button>
     </div>
   </div>
 
